@@ -1,0 +1,738 @@
+import time
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk, simpledialog
+import sqlite3
+import json
+import os
+import subprocess
+from datetime import datetime
+import csv
+import pygetwindow as gw
+import pyautogui
+from collections import deque
+
+# 关键文件与数据源文件名设置
+GLOBAL_CONFIG = "config.json"
+PRINT_RECORD_NAME = "print_record.db"
+FACTORY_DATA_NAME = "factory_data.db"
+
+# 打开时的窗口（主窗口），主要控制类
+class IntegratedApp(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        #窗口标题和大小设置
+        self.title("标签集成管理系统 v1.0")
+        self.geometry("1300x1100")
+        self.admin_password = "kw710825"
+        #设置文件加载
+        self.config_data = {}
+        self.load_global_config()
+        #总容器设置（容纳和组织其他控件）
+        self.container = tk.Frame(self)
+        self.container.pack(fill="both", expand=True)
+        self.container.grid_rowconfigure(0, weight=1)
+        self.container.grid_columnconfigure(0, weight=1)
+        self.frames = {}
+        #迭代功能类
+        for F in (MainMenu, SettingsFrame , LabelProductionFrame, LabelScanFrame):
+            frame = F(parent=self.container, controller=self)
+            self.frames[F.__name__] = frame
+            frame.grid(row=0, column=0, sticky="nsew")
+        self.show_frame("MainMenu")
+        self.show_unlock_dialog()
+        self.refresh_all_frames()
+
+
+    #不提倡软件exe文件到处换位置，配置文件仅在工作目录生成
+    def load_global_config(self):
+        if os.path.exists(GLOBAL_CONFIG):
+            try:
+                with open(GLOBAL_CONFIG, "r", encoding="utf-8") as f:
+                    self.config_data = json.load(f)[0]
+            except FileNotFoundError or UnicodeDecodeError:
+                self.config_data = {}
+    # 切换功能页面
+    def show_frame(self, page_name):
+        self.frames[page_name].tkraise()
+        if page_name == "LabelScanFrame":
+            self.frames[page_name].entry.focus_set()
+        if page_name == "LabelProductionFrame":
+            self.frames[page_name].show_unlock_dialog()
+
+    # 检测配置文件是否齐全
+    def is_base_config_valid(self):
+        return all(self.config_data.get(k) for k in ["work_dir", "bt_exe", "btw_path", "printer"])
+    # 刷新数控库文件的路径
+    def refresh_all_frames(self):
+        # 检查工厂库和打印记录文件是否存在
+        if self.config_data.get("db_dir"):
+            self.frames["LabelScanFrame"].refresh_db_connection()
+    # 输完密码才可以使用软件
+    def show_unlock_dialog(self):
+        while True:
+            pwd = simpledialog.askstring("权限", "请输入总权限密码：", show='*', parent=self)
+            if pwd == self.admin_password:
+                #self.attributes("-topmost", True)
+                self.focus_force()
+                return
+            else:
+                messagebox.showerror("错误", "密码错误", parent=self)
+
+# ==========================================
+# 模块零：主菜单
+# ==========================================
+
+class MainMenu(tk.Frame):
+    # 将每个框架添加到主容器中, 传递控制器实例，使页面框架能够访问和调用控制器的方法
+    def __init__(self, parent, controller):
+        super().__init__(parent)
+        self.controller = controller
+        self.configure(bg="#2c3e50")
+        # 设置提示文本
+        (tk.Label(self, text="端子标签集成管理系统", font=("微软雅黑", 26, "bold"), fg="#ecf0f1", bg="#2c3e50")
+         .pack(pady=50))
+        # 用于后续解包的按钮设置
+        button_opt = {
+            "font": ("微软雅黑", 20, "bold"),
+            "width":40,
+            "pady": 25,
+            "bd": 0, #无边框
+            "cursor": "hand2" #悬停手势
+        }
+        tk.Button(self, text="标签批量打印", bg="#3498db", fg="white", **button_opt,
+                  command=lambda: self.safe_launch("LabelProductionFrame"), state="normal").pack(pady=40)
+        tk.Button(self, text="标签扫描入库", bg="#2ecc71", fg="white", **button_opt,
+                  command=lambda: self.safe_launch("LabelScanFrame"), state="normal").pack(pady=40)
+        tk.Button(self, text="基本设置", bg="#95a5a6", fg="white", **button_opt,
+                  command=lambda: self.controller.show_frame("SettingsFrame"), state="normal").pack(pady=40)
+        tk.Button(self, text="退出系统", bg="#e74c3c", fg="white", **button_opt,
+                  command=controller.quit, state="normal").pack(pady=40)
+    # 检测配置文件齐全了才可以运行标签功能
+    def safe_launch(self, frame_name):
+        if not self.controller.is_base_config_valid():
+            messagebox.showwarning("配置不全", "请先完成路径设置！")
+            self.controller.show_frame("SettingsFrame")
+        else:
+            self.controller.show_frame(frame_name)
+
+# ==========================================
+# 模块三：设置界面
+# ==========================================
+
+class SettingsFrame(tk.Frame):
+    def __init__(self, parent, controller):
+        super().__init__(parent)
+        self.controller = controller
+        self.configure(bg="#f0f0f0")
+        self.printer_list = self.get_system_printers()
+        self.setup_ui()
+    # 获取打印机驱动信息
+    def get_system_printers(self):
+        try:
+            # 每一个打印机驱动提取其打印机名称
+            cmd = ['powershell', '-Command', 'Get-Printer | ForEach-Object { $_.Name }']
+            output = subprocess.check_output(cmd, creationflags=0x08000000)
+            printers = output.decode('gbk').splitlines()
+            return [p.strip() for p in printers if p.strip()]
+        except OSError:
+            return ["Microsoft Print to PDF"]
+    # 界面UI设置
+    def setup_ui(self):
+        navi_bar = tk.Frame(self, bg="#7f8c8d", height=15)
+        navi_bar.pack(fill = "both")
+        tk.Label(navi_bar, text="系统基本设置", fg="white", bg="#7f8c8d",
+                 font=("微软雅黑", 15, "bold")).pack(side="left", padx=25)
+        tk.Button(navi_bar, text="返回主菜单", command=lambda: self.controller.show_frame("MainMenu"),
+                  bg="#95a5a6", fg="white", bd=0, padx=25, pady=15,
+                  font=("微软雅黑", 15, "bold")).pack(side="right",padx=25)
+        container = tk.LabelFrame(self, text="路径配置",
+                                  padx=20, pady=20, bg="#f0f0f0", font=("微软雅黑", 15, "bold"))
+        container.pack(fill="both", expand=True, padx=30, pady=20)
+        self.entries = {}
+        fields = [
+            ("工作目录:", "work_dir", "dir"),
+            ("BTW模板路径:", "btw_path", "file"),
+            ("Bartender程序:", "bt_exe", "file"),
+            ("数据库目录:", "db_dir", "dir")
+        ]
+        for i, (label, key, mode) in enumerate(fields):
+            tk.Label(container, text=label, bg="#f0f0f0",
+                     font=("微软雅黑", 15)).grid(row=i, column=0, sticky="e", pady=20)
+            var = tk.StringVar(value=self.controller.config_data.get(key, ""))
+            self.entries[key] = var
+            tk.Entry(container, textvariable=var, width=50,
+                     font=("Arial", 10)).grid(row=i, column=1, padx=10)
+            tk.Button(container, text=" 浏览... ",
+                      command=lambda v=var, m=mode: self.pick_path(v, m),
+                      padx=10).grid(row=i, column=2)
+            tk.Label(container, text="默认打印机 (必填):", bg="#f0f0f0",
+            font=("微软雅黑", 15)).grid(row=4, column=0, sticky = "e", pady = 20)
+            self.printer_var = tk.StringVar(value=self.controller.config_data.get("printer", ""))
+            self.printer_combo = ttk.Combobox(container, textvariable=self.printer_var, values=self.printer_list,
+                                              width=45, state="readonly", font=("Arial", 10))
+            self.printer_combo.grid(row=4, column=1, padx=10, sticky="w")
+        tk.Button(self, text="保存配置", command=self.save_settings, bg="#27ae60", fg="white",
+                      font=("微软雅黑", 20, "bold"), width=25, pady=12, bd=0, cursor="hand2").pack(pady=20)
+    # 读取路径
+    def pick_path(self, var, mode):
+        if mode == "dir":
+            path = filedialog.askdirectory()
+        elif mode == "file":
+            path = filedialog.askopenfilename()
+        else:
+            path = ''
+        if path:
+            var.set(path)
+    # 保存配置
+    def save_settings(self):
+        new_config = {
+            "work_dir": self.entries["work_dir"].get(),
+            "btw_path": self.entries["btw_path"].get(),
+            "bt_exe": self.entries["bt_exe"].get(),
+            "db_dir": self.entries["db_dir"].get(),
+            "printer": self.printer_var.get()
+        }
+        if not all([new_config["work_dir"],
+                    new_config["btw_path"],
+                    new_config["bt_exe"],
+                    new_config["printer"]]):
+            messagebox.showwarning("提示", "基本设置不能为空！")
+            return
+        try:
+            with open(GLOBAL_CONFIG, "w", encoding="utf-8") as f:
+                json.dump([new_config], f, indent=4, ensure_ascii=False)
+                self.controller.config_data = new_config
+                self.controller.refresh_all_frames()
+                messagebox.showinfo("成功", "设置已保存" )
+        except Exception as e:
+            messagebox.showerror("错误", str(e))
+
+# ==========================================
+# 模块一：标签批量打印
+# ==========================================
+class LabelProductionFrame(tk.Frame):
+    def __init__(self, parent, controller):
+        super().__init__(parent)
+        self.controller = controller
+        self.admin_password = "sah730528"
+        self.configure(bg="#f0f0f0")
+        # 标签字段变量
+        self.vars = {
+            "A": tk.StringVar(value="Y"),
+            "B": tk.StringVar(value="B5"),
+            "C": tk.StringVar(value=datetime.now().strftime("%Y")),
+            "D": tk.StringVar(value=datetime.now().strftime("%m")),
+            "E": tk.StringVar(value="0"),
+            "F": tk.StringVar(value="1"),
+            "G": tk.StringVar(value="12"),
+            "H_START": tk.StringVar(value="1"),
+            "H_AMOUNT": tk.StringVar(value="4000"),
+            "I": tk.StringVar(value="C0301A"),
+            "J": tk.StringVar(value="1"),
+            "K": tk.StringVar(value=""),
+            "L": tk.StringVar(value=""),
+            "EXPORT_START_YEAR": tk.StringVar(value=datetime.now().strftime("%Y")),
+            "EXPORT_START_MONTH": tk.StringVar(value=datetime.now().strftime("%m")),
+            "EXPORT_START_DAY": tk.StringVar(value=datetime.now().strftime("%d")),
+            "EXPORT_END_YEAR": tk.StringVar(value=datetime.now().strftime("%Y")),
+            "EXPORT_END_MONTH": tk.StringVar(value=datetime.now().strftime("%m")),
+            "EXPORT_END_DAY": tk.StringVar(value=datetime.now().strftime("%d"))
+        }
+        self.setup_ui()
+        self.update_result() #进入程序便自动刷新序列号
+    def setup_ui(self):
+        label_style = {
+            "padx": 10,
+            "pady": 5,
+            "bg": "#f0f0f0",
+            "font": ("微软雅黑", 10, "bold")
+        }
+        radio_style = {
+            "indicatoron": False,
+            "relief": "raised",
+            "bd": 1,
+            "font": ("微软雅黑", 10),
+            "selectcolor": "#cfe2ff",
+            "pady": 5
+        }
+        navi_bar = tk.Frame(self, bg="#34495e", height=15)
+        navi_bar.pack(fill = "both")
+        tk.Label(navi_bar, text="标签批量打印", fg="white", bg="#34495e",
+                 font=("微软雅黑", 12, "bold")).pack(side="left", padx=25)
+        tk.Button(navi_bar, text="返回主菜单", command=lambda: self.controller.show_frame("MainMenu"),
+                  bg="#7f8c8d", fg="white", bd=0, padx=25, pady=15,
+                  font=("微软雅黑", 12, "bold")).pack(side="right", padx=25)
+        # 基本信息输入框
+        data_frame = tk.Frame(self, bg="#f0f0f0")
+        data_frame.pack(fill = "both", padx=20, pady=5)
+        row1 = tk.Frame(data_frame, bg="#f0f0f0")
+        row1.pack(fill = "both", pady=5)
+        self.create_entry(row1, "A-端子识别:", self.vars["A"], 8, "disabled")
+        self.create_entry(row1, "B-外壳种类:", self.vars["B"], 8, "disabled")
+        self.create_combobox(row1, "C-制造年份:", self.vars["C"], [str(date).zfill(4) for date in range(2000,2100)], 4)
+        self.create_combobox(row1, "D-制造月份:", self.vars["D"], [str(date).zfill(2) for date in range(1, 13)], 4)
+        self.create_entry(row1, "K-电力预留:", self.vars["K"], 8, "normal")
+        self.create_entry(row1, "L-东邦预留:", self.vars["L"], 8, "normal")
+        # 选项
+        for text, var, options, cols in [
+            ("E-相线电压", "E",
+             [("0: 单2 100V", "0"), ("1: 单2 200V", "1"), ("2: 单3 100/200V", "2"), ("3: 三3 200V", "3"),
+              ("4: 单三3 100/200V", "4"), ("5: 单2 100V,200V", "5")], 3),
+            ("F-容量范围", "F",
+             [("1: 5A", "1"), ("2: 30A", "2"), ("3: 60A", "3"), ("4: 120A", "4"), ("5: 200A", "5"), ("6: 250A", "6")], 3),
+            ("G-制造商", "G",
+             [("12: 厂家12", "12"), ("Z : 厂家Z ", "Z ")], 2),
+            ("I-型号名选择", "I",
+             [("C0301A-单2 100V30A", "C0301A"), ("C0302A-单2 200V30A", "C0302A"), ("C0601A-单2 100V60A", "C0601A"),
+              ("C0602A-单2 200V60A", "C0602A"), ("C0603A-单三3 60A", "C0603A"), ("C1201A-单2 100V120A", "C1201A"),
+              ("C1202A-单2 200V120A", "C1202A"), ("C1203A-单三3 120A", "C1203A")], 4),
+            ("J-构造类别区分", "J",
+             [("1: 单独计器 压线螺丝", "1"), ("2: 120A 端子固定开闭", "2"), ("3: 120A 压接端子", "3"),
+              ("4: 250A 5端子", "4"), ("5: 250A 6端子", "5"), ("6: 5A 压线螺丝", "6")], 2)
+        ]:
+            option_group = tk.LabelFrame(self, text=text, **label_style)
+            option_group.pack(fill = "both", padx=20, pady=2)
+            self.build_radios(option_group, self.vars[var], options, cols, **radio_style)
+        # 序号设置
+        h_frame = tk.Frame(self, bg="#f0f0f0")
+        h_frame.pack(fill = "both", padx=20, pady=5)
+        row_h = tk.Frame(h_frame, bg="#f0f0f0")
+        row_h.pack(fill = "both", pady=5)
+        self.hstart_entry = self.create_entry(row_h, "H-起始制造编号:", self.vars["H_START"], 8, "normal")
+        self.create_entry(row_h, "H-连续打印数量:", self.vars["H_AMOUNT"], 8, "normal")
+        self.hend_entry = self.create_entry(row_h, "H-最末制造编号:", tk.StringVar(
+            value = str(
+                int(self.vars["H_START"].get() if self.vars["H_START"].get() else 0) +
+                int(self.vars["H_AMOUNT"].get() if self.vars["H_AMOUNT"].get() else 0) - 1).zfill(7)), 8, "disabled")
+
+        # 导出打印记录按钮
+        export_frame = tk.LabelFrame(self, text="打印记录导出", **label_style)
+        export_frame.pack(fill = "both", padx=20, pady=5)
+        tk.Label(export_frame, text="范围:", bg="#f0f0f0").pack(side="left", padx=5)
+        self.create_combobox(export_frame, "", self.vars["EXPORT_START_YEAR"],
+                             [str(date).zfill(4) for date in range(2000, 2100)], 4)
+        tk.Label(export_frame, text="年", bg="#f0f0f0").pack(side="left", padx=5)
+        self.create_combobox(export_frame, "", self.vars["EXPORT_START_MONTH"],
+                             [str(date).zfill(2) for date in range(1, 13)], 2)
+        tk.Label(export_frame, text="月", bg="#f0f0f0").pack(side="left", padx=5)
+        self.create_combobox(export_frame, "", self.vars["EXPORT_START_DAY"],
+                             [str(date).zfill(2) for date in range(1, 32)], 2)
+        tk.Label(export_frame, text="日", bg="#f0f0f0").pack(side="left", padx=5)
+        tk.Label(export_frame, text="——", bg="#f0f0f0").pack(side="left", padx=5)
+        self.create_combobox(export_frame, "", self.vars["EXPORT_END_YEAR"],
+                             [str(date).zfill(4) for date in range(2000, 2100)], 4)
+        tk.Label(export_frame, text="年", bg="#f0f0f0").pack(side="left", padx=5)
+        self.create_combobox(export_frame, "", self.vars["EXPORT_END_MONTH"],
+                             [str(date).zfill(2) for date in range(1, 13)], 2)
+        tk.Label(export_frame, text="月", bg="#f0f0f0").pack(side="left", padx=5)
+        self.create_combobox(export_frame, "", self.vars["EXPORT_END_DAY"],
+                             [str(date).zfill(2) for date in range(1, 32)], 2)
+        tk.Label(export_frame, text="日", bg="#f0f0f0").pack(side="left", padx=5)
+
+        tk.Button(export_frame, text="导出打印记录", command=lambda: self.export_record_csv("打印记录"),
+                  bg="#9b59b6", fg="white", font=("微软雅黑",12,"bold"), padx=20).pack(side="left", padx=(100,20))
+        # 结果序列号与任务按钮
+        bottom = tk.Frame(self, bg="#2c3e50", pady=10)
+        bottom.pack(fill = "both", side="top")
+        tk.Label(bottom, text="示例代码", fg="white", bg="#34495e",
+                 font=("微软雅黑", 12, "bold")).pack(side="left", padx=15)
+        self.result_entry = tk.Entry(bottom, font=("Consolas", 15, "bold"), width=38, justify="center",state="readonly",
+                                  readonlybackground="#2c3e50", fg="#2ecc71", bd=1, highlightbackground="white",highlightthickness=2)
+        self.result_entry.pack(side="left", pady=5)
+
+        self.button_check = tk.Button(bottom, text="检测重复并生成任务", command=self.check_and_prepare,
+                  bg="#f39c12", fg="white", font=("微软雅黑", 12, "bold"), padx=30, pady=10,
+                  bd=0, cursor="hand2")
+        self.button_check.pack(side="left", padx=10)
+        self.button_print = tk.Button(bottom, text="执行Bartender打印", command=self.do_button_print,
+                                   state="disabled", bg="#7f8c8d", fg="white", font=("微软雅黑", 12, "bold"), padx=30,
+                                   pady=10, bd=0, cursor="hand2")
+        self.button_print.pack(side="left", padx=10)
+    # 快捷创建输入框
+    def create_entry(self, container, label, var, width, state):
+        tk.Label(container, text=label, font=("微软雅黑", 10), bg="#f0f0f0").pack(side="left", padx=(10, 2))
+        entry = tk.Entry(container, textvariable=var, width=width, font=("Arial", 10),
+                 state=state)
+        entry.pack(side="left", padx=5)
+        var.trace_add("write", lambda *a: self.on_change()) # 监听写入事件，当输入框被修改完后调用on_change
+        return entry
+    # 选项变化时的协调函数
+    def on_change(self):
+        self.update_result()
+        if hasattr(self, "button_print"): # 确保不会随意触发打印按钮
+            self.button_print.config(state="disabled", bg="#7f8c8d")
+    # 更新生成的序列号
+    def update_result(self):
+        self.hend_entry.config(state="normal")
+        self.hend_entry.delete(0, tk.END)
+        self.hend_entry.insert(0,str(
+                int(self.vars["H_START"].get() if self.vars["H_START"].get() else 0) +
+                int(self.vars["H_AMOUNT"].get() if self.vars["H_AMOUNT"].get() else 0) - 1).zfill(7))
+        self.hend_entry.config(state="disabled")
+        self.result_entry.config(state="normal")
+        self.result_entry.delete(0, tk.END)
+        self.result_entry.insert(0, self.get_full_serial(self.vars["H_START"].get()))
+        self.result_entry.config(state="readonly")
+    # 按钮阵列
+    def build_radios(self, container, var, options, cols, state="normal", **style):
+        if isinstance(state, (list, tuple)):
+            states = state
+        else:
+            states = [state] * len(options)
+        for i, (txt, val) in enumerate(options):
+            btn_state = states[i] if i < len(states) else "normal"
+            tk.Radiobutton(container, text=txt, variable=var, value=val, command=self.on_change, state=btn_state, **style).grid(
+                row=i // cols, column=i % cols, sticky="nsew", padx=2, pady=1)
+            container.grid_columnconfigure(i % cols, weight=1)
+    #
+    def check_and_prepare(self):
+        v = self.vars
+        start_num = int(v["H_START"].get())
+        amount = int(v["H_AMOUNT"].get())
+        # 预读取搜索前缀，加速搜索
+        prefix = (
+                v["A"].get() + v["B"].get() + v["C"].get().zfill(4) + v["D"].get().zfill(2) +
+                v["E"].get() + v["F"].get() + v["G"].get().ljust(2)
+        )
+        suffix = (
+                v["I"].get() + v["J"].get() +
+                v["K"].get().upper().ljust(5)[:5] + v["L"].get().upper().ljust(6)[:6]
+        )
+        db_dir = self.controller.config_data.get("db_dir")
+        f_db_path = os.path.join(db_dir, FACTORY_DATA_NAME) if db_dir else None
+        p_db_path = os.path.join(db_dir, PRINT_RECORD_NAME)
+        self.task_serials = [self.get_full_serial(str(i).zfill(7)) for i in range(start_num, start_num + amount)]
+        # 查询记录是否在数据库内
+        # 检查print_record.db
+        with sqlite3.connect(p_db_path) as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS printed_serials (serial TEXT PRIMARY KEY, dump_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, notes TEXT DEFAULT '正常打印')")
+            # 性能优化，避免逐条查询，使用IN批量查询
+            placeholders = ','.join(['?'] * len(self.task_serials))
+            query = f"SELECT serial FROM printed_serials WHERE serial IN ({placeholders})"
+            has_conflict = conn.execute(query, self.task_serials).fetchone() is not None
+
+            if has_conflict:
+                cursor = conn.execute(
+                    "SELECT MAX(CAST(SUBSTR(serial, 14, 7) AS INTEGER)) FROM printed_serials WHERE serial LIKE ? AND serial LIKE ?",
+                    (f"{prefix}%",f"%{suffix}")
+                )
+                max_h = cursor.fetchone()[0] or 0
+                messagebox.showerror("序列重复",
+                                f"与打印记录库存在重复！\n最大重复H序号为:{str(max_h)}\n现将起始序号设为:{str(max_h+1)}")
+                self.hstart_entry.delete(0, tk.END)
+                self.hstart_entry.insert(0, str(max_h+1))
+                return
+        # 检查factory_data.db
+        if f_db_path and os.path.exists(f_db_path):
+            with sqlite3.connect(f_db_path) as conn:
+                # 只检查一次表是否存在
+                table_exists = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='valid_serials'").fetchone()
+                if table_exists:
+                    placeholders = ','.join(['?'] * len(self.task_serials))
+                    query = f"SELECT serial FROM valid_serials WHERE serial IN ({placeholders}) LIMIT 1"
+                    conflict_in_factory = conn.execute(query, self.task_serials).fetchone()
+                if conflict_in_factory:
+                    messagebox.showerror("序列重复", f"与扫描登记库冲突！\n代码 {conflict_in_factory[0]} 已入库，禁止打印！")
+                    return
+
+        self.save_test_json()
+        self.button_print.config(state="normal", bg="#27ae60")
+        messagebox.showinfo("打印准备就绪", "校验通过！打印任务准备完毕，请开始打印！")
+
+
+    # 结果处生成完整序列框
+    def get_full_serial(self, h_value):
+        v = self.vars
+        return (v["A"].get() + v["B"].get() + v["C"].get().zfill(4) +
+                v["D"].get().zfill(2) + v["E"].get() + v["F"].get() +
+                v["G"].get().ljust(2) + str(h_value).zfill(7)[:7] +
+                v["I"].get() + v["J"].get() +
+                v["K"].get().upper().ljust(5)[:5] + v["L"].get().upper().ljust(6)[:6])
+    # 保存连接Bartender的数据库文件（json字段）
+    def save_test_json(self):
+        v = self.vars
+        conf = self.controller.config_data
+        data = {
+            "A": v["A"].get(), "B": v["B"].get(), "C": v["C"].get().zfill(4),
+            "D": v["D"].get().zfill(2),
+            "E": v["E"].get(), "F": v["F"].get(),
+            "G": v["G"].get().ljust(2), "H": v["H_START"].get().zfill(7)[:7],
+            "I": v["I"].get().ljust(6), "J": v["J"].get(),
+            "K": v["K"].get().upper().ljust(5)[:5], "L": v["L"].get().upper().ljust(6)[:6],
+            "AMOUNT": v["H_AMOUNT"].get(),
+            "PRINTER": conf.get("printer"),
+        }
+        with open(os.path.join(conf.get("work_dir"), "test.json"), "w", encoding="utf-8") as f:
+            json.dump([data], f, indent=4, ensure_ascii=False)
+    # 开始打印
+    def do_button_print(self):
+        db_dir = self.controller.config_data.get("db_dir")
+        p_db_path = os.path.join(db_dir, PRINT_RECORD_NAME)
+        software = self.controller.config_data.get("bt_exe")
+        template = self.controller.config_data.get("btw_path")
+        # 检查通过后，按下打印按钮，开始存储文件
+        with sqlite3.connect(p_db_path) as conn:
+            data_to_insert = [(serial,) for serial in self.task_serials]
+            conn.executemany("INSERT INTO printed_serials (serial) VALUES (?)", data_to_insert)
+            conn.commit()  # 保存更改到本地数据库中
+        cmd = f'"{software}" /AF="{template}"'
+        subprocess.Popen(cmd, shell=True)
+        time.sleep(5)
+        # 控制Bartender程序
+        bt_flag = False
+        while not bt_flag:
+            bartender = gw.getWindowsWithTitle("Bartender Designer")[0]
+            if bartender:
+                bt_flag = True
+                if not bartender.isActive:
+                    bartender.activate()
+                pyautogui.press('enter')
+                pyautogui.hotkey('ctrl', 'p')
+        self.button_check.config(state="disabled", bg="#7f8c8d")
+        self.button_print.config(state="disabled", bg="#7f8c8d")
+        messagebox.showwarning("注意","请在打印完毕后关闭Bartender标签软件！")
+        self.button_check.config(state="normal", bg="#f39c12")
+
+    # 导出打印数据记录
+    def export_record_csv(self, filename_prefix):
+        db_dir = self.controller.config_data.get("db_dir")
+        start_date = self.vars["EXPORT_START_YEAR"].get() + '-' + self.vars["EXPORT_START_MONTH"].get() + '-' + self.vars["EXPORT_START_DAY"].get()
+        end_date = self.vars["EXPORT_END_YEAR"].get() + '-' + self.vars["EXPORT_END_MONTH"].get() + '-' + self.vars["EXPORT_END_DAY"].get()
+        default_filename = f"{filename_prefix}-{start_date}至{end_date}.csv"
+        # 即使月份输入不严谨，也不会影响输出结果
+        p_db_path = os.path.join(db_dir, PRINT_RECORD_NAME)
+        if not os.path.exists(p_db_path):
+            messagebox.showerror("文件不存在", "打印记录文件不存在，请在完成打印后导出！")
+        save_p = filedialog.asksaveasfilename(initialfile=default_filename, defaultextension=".csv", filetypes=[("CSV Files", "*.csv")])
+        if not save_p:
+            return
+        with sqlite3.connect(p_db_path) as conn:
+            query = "SELECT serial, datetime(dump_time, 'localtime') AS dump_time, notes FROM printed_serials WHERE strftime('%Y-%m-%d', dump_time, 'localtime') BETWEEN ? AND ?"
+            cursor = conn.execute(query, (start_date, end_date))
+            with open(save_p, 'w', newline='', encoding='utf-8-sig') as f:
+                writer = csv.writer(f)
+                writer.writerow(["打印序列号", "批量打印时间", "打印状态"])
+
+                count = 0
+                for row in cursor:
+                    writer.writerow(row)
+                    count += 1
+        messagebox.showinfo("成功", f"范围 {start_date} 至 {end_date} 导出完成。\n共 {count} 条记录。")
+
+    def create_combobox(self, container, label, var, ls, width):
+        tk.Label(container, text=label, font=("微软雅黑", 10), bg="#f0f0f0").pack(side="left", padx=(10, 2))
+        combobox = ttk.Combobox(container, textvariable=var, values=ls, state="readonly",
+                                font=("微软雅黑", 10), width=width)
+        combobox.pack(side="left", padx=5)
+        var.trace_add("write", lambda *a: self.on_change())  # 监听写入事件，当输入框被修改完后调用on_change
+    # 输完密码才可以使用软件
+    def show_unlock_dialog(self):
+        while True:
+            pwd = simpledialog.askstring("权限", "请输入打印权限密码：", show='*', parent=self)
+            if pwd == self.admin_password:
+                self.focus_force()
+                return
+            else:
+                messagebox.showerror("错误", "密码错误", parent=self)
+
+class LabelScanFrame(tk.Frame):
+    def __init__(self, parent, controller):
+        super().__init__(parent)
+        self.controller = controller
+        self.admin_password = "asdfgh"
+        self.is_locked = False
+        self.last_ten = deque(maxlen=10)
+        self.vars = {
+            "EXPORT_START_YEAR": tk.StringVar(value=datetime.now().strftime("%Y")),
+            "EXPORT_START_MONTH": tk.StringVar(value=datetime.now().strftime("%m")),
+            "EXPORT_START_DAY": tk.StringVar(value=datetime.now().strftime("%d")),
+            "EXPORT_END_YEAR": tk.StringVar(value=datetime.now().strftime("%Y")),
+            "EXPORT_END_MONTH": tk.StringVar(value=datetime.now().strftime("%m")),
+            "EXPORT_END_DAY": tk.StringVar(value=datetime.now().strftime("%d"))
+        }
+        self.setup_ui()
+    def setup_ui(self):
+        label_style = {
+            "padx": 10,
+            "pady": 5,
+            "bg": "#f0f0f0",
+            "font": ("微软雅黑", 10, "bold")
+        }
+
+        navi_bar = tk.Frame(self, bg="#27ae60", height=15)
+        navi_bar.pack(fill="both")
+        tk.Label(navi_bar, text="标签扫描入库", fg="white", bg="#27ae60",
+                 font=("微软雅黑", 12, "bold")).pack(side="left", padx=25)
+        tk.Button(navi_bar, text="返回主菜单", command=lambda: self.controller.show_frame("MainMenu"),
+                  bg="#2ecc71", fg="white", bd=0, padx=25, pady=15,
+                  font=("微软雅黑", 12, "bold")).pack(side="right", padx=25)
+        tk.Label(self, text="精确长度扫描(38位)", font=("微软雅黑", 20, "bold")).pack(pady=15)
+        self.entry = tk.Entry(self, font=("Consolas", 22), width=40, bg="#FAFAFA")
+        self.entry.pack(pady=10)
+        # 扫描最后有一个回车键，调用扫描入库方法
+        self.entry.bind('<Return>', self.process_scan)
+
+        self.status_label = tk.Label(self, text="● 等待初始化", font=("微软雅黑", 14, "bold"), fg="orange")
+        self.status_label.pack(pady=5)
+
+        history_frame = tk.LabelFrame(self, text="最近成功记录", padx=10, pady=10, bg="#f0f0f0")
+        history_frame.pack(fill = "both", padx=40, pady=10)
+        self.history_listbox = tk.Listbox(history_frame, font=("Consolas", 20), height=10)
+        self.history_listbox.pack(fill = "both")
+
+        # 导出扫描录入记录按钮
+        export_time_frame = tk.LabelFrame(self, text="扫描入库记录导出", **label_style)
+        export_time_frame.pack(fill = "both", padx=20, pady=5)
+        time_row = tk.Frame(export_time_frame, bg="#f0f0f0")
+        time_row.pack(side="top", fill = "both", pady=5)
+        tk.Label(time_row, text="范围:", bg="#f0f0f0").pack(side="left", padx=5)
+        self.create_combobox(time_row, "", self.vars["EXPORT_START_YEAR"],
+                             [str(date).zfill(4) for date in range(2000, 2100)], 4)
+        tk.Label(time_row, text="年", bg="#f0f0f0").pack(side="left", padx=5)
+        self.create_combobox(time_row, "", self.vars["EXPORT_START_MONTH"],
+                             [str(date).zfill(2) for date in range(1, 13)], 2)
+        tk.Label(time_row, text="月", bg="#f0f0f0").pack(side="left", padx=5)
+        self.create_combobox(time_row, "", self.vars["EXPORT_START_DAY"],
+                             [str(date).zfill(2) for date in range(1, 32)], 2)
+        tk.Label(time_row, text="日", bg="#f0f0f0").pack(side="left", padx=5)
+        tk.Label(time_row, text="——", bg="#f0f0f0").pack(side="left", padx=5)
+        self.create_combobox(time_row, "", self.vars["EXPORT_END_YEAR"],
+                             [str(date).zfill(4) for date in range(2000, 2100)], 4)
+        tk.Label(time_row, text="年", bg="#f0f0f0").pack(side="left", padx=5)
+        self.create_combobox(time_row, "", self.vars["EXPORT_END_MONTH"],
+                             [str(date).zfill(2) for date in range(1, 13)], 2)
+        tk.Label(time_row, text="月", bg="#f0f0f0").pack(side="left", padx=5)
+        self.create_combobox(time_row, "", self.vars["EXPORT_END_DAY"],
+                             [str(date).zfill(2) for date in range(1, 32)], 2)
+        tk.Label(time_row, text="日", bg="#f0f0f0").pack(side="left", padx=5)
+
+        export_button_frame = tk.Frame(export_time_frame, bg="#f0f0f0")
+        export_button_frame.pack(side="top", pady=10)
+        tk.Button(export_button_frame, text="导出录入记录", command=lambda: self.export_record_csv(
+            "扫描录入记录","valid_serials", "扫描序列号", "录入状态"),
+                  bg="red", fg="white", font=("微软雅黑", 12, "bold"), padx=10).pack(side="left", padx=20)
+        tk.Button(export_button_frame, text="导出重复记录", command=lambda: self.export_record_csv(
+            "重复废弃记录", "waste_serials", "报错序列号", "报错原因"),
+                  bg="orange", fg="white", font=("微软雅黑", 12, "bold"), padx=10).pack(side="left", padx=20)
+        tk.Button(export_button_frame, text="导出解锁记录", command=lambda: self.export_record_csv(
+            "解锁记录", "unlock_logs", "触发序列号", "解锁人"),
+                  bg="blue", fg="white", font=("微软雅黑", 12, "bold"), padx=10).pack(side="left", padx=20)
+
+
+    def get_db_path(self):
+        db_dir = self.controller.config_data.get("db_dir")
+        return os.path.join(db_dir, FACTORY_DATA_NAME) if db_dir else None
+
+    def refresh_db_connection(self):
+        f_db_path = self.get_db_path()
+        if not f_db_path:
+            return
+        try:
+            with sqlite3.connect(f_db_path) as conn:
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS valid_serials (serial TEXT PRIMARY KEY, scan_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, notes TEXT DEFAULT '正常入库')")
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS waste_serials (serial TEXT, scan_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, notes TEXT DEFAULT '扫描重复')")
+                conn.execute(
+                    'CREATE TABLE IF NOT EXISTS unlock_logs (serial TEXT, scan_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, notes TEXT)')
+                conn.commit()
+            self.load_recent_history()
+            self.status_label.config(text="● 系统就绪", fg="green")
+        except sqlite3.OperationalError:
+            self.status_label.config(text="● 数据库异常", fg="red")
+
+    def process_scan(self, event= None):
+        if self.is_locked:
+            return
+        f_db_path = self.get_db_path()
+        if not f_db_path:
+            return
+        serial = self.entry.get()
+        self.entry.delete(0, tk.END)
+        if not serial:
+            return
+        if len(serial) != 38:
+            self.status_label.config(text=f"拒收({len(serial)}位)：{serial}", fg="orange")
+            return
+        with sqlite3.connect(f_db_path) as conn:
+            try:
+                conn.execute("INSERT INTO valid_serials (serial) VALUES (?)", (serial,))
+                conn.commit()
+                self.last_ten.appendleft(serial)
+                self.update_history_ui()
+                self.status_label.config(text=f"录入成功：{serial}", fg="green")
+            except sqlite3.IntegrityError:
+                conn.execute("INSERT INTO waste_serials (serial) VALUES (?)", (serial,))
+                conn.commit()
+                self.lock_system(serial, f"重复码！内容：{serial}")
+
+    def create_combobox(self, container, label, var, ls, width):
+        tk.Label(container, text=label, font=("微软雅黑", 12), bg="#f0f0f0").pack(side="left", padx=(10, 2))
+        combobox = ttk.Combobox(container, textvariable=var, values=ls, state="readonly",
+                                font=("微软雅黑", 10), width=width)
+        combobox.pack(side="left", padx=5)
+    def load_recent_history(self):
+        f_db_path= self.get_db_path()
+        if not f_db_path or not os.path.exists(f_db_path):
+            return
+        with sqlite3.connect(f_db_path) as conn:
+            # 扫描是自然按照时间顺序入库的，只要查询最后10条即可
+            cursor = conn.execute("SELECT serial FROM valid_serials ORDER BY rowid DESC LIMIT 10")
+            self.last_ten = deque([row[0] for row in cursor], maxlen=10)
+            self.update_history_ui()
+
+    def update_history_ui(self):
+        self.history_listbox.delete(0, tk.END)
+        self.history_listbox.insert(tk.END, *self.last_ten)
+
+    def lock_system(self, serial, message):
+        self.is_locked = True
+        self.entry.config(state='disabled', bg="#FFEBEE")
+        self.status_label.config(text=f"锁定：{serial}", fg="red")
+        messagebox.showwarning("重复拦截", message, parent=self)
+        self.show_unlock_dialog(serial)
+    def show_unlock_dialog(self, serial):
+        f_db_path = self.get_db_path()
+        while True:
+            pwd = simpledialog.askstring("验证", "请输入管理员密码：", show='*', parent=self)
+            if pwd == self.admin_password:
+                name = ""
+                while not name:
+                    name = simpledialog.askstring("登记", "解锁人姓名/工号：", parent=self)
+                    with sqlite3.connect(f_db_path) as conn:
+                        conn.execute("INSERT INTO unlock_logs (serial, notes) VALUES (?, ?)",
+                                     (serial, name))
+                        conn.commit()
+                    self.is_locked = False
+                    self.entry.config(state='normal', bg="white")
+                    self.entry.focus_set()
+                    self.status_label.config(text="● 系统就绪", fg="green")
+                    return
+            else:
+                messagebox.showerror("错误", "密码错误", parent=self)
+    def export_record_csv(self, filename_prefix, table_name, serial_name, serial_state):
+        start_date = self.vars["EXPORT_START_YEAR"].get() + '-' + self.vars["EXPORT_START_MONTH"].get() + '-' + self.vars["EXPORT_START_DAY"].get()
+        end_date = self.vars["EXPORT_END_YEAR"].get() + '-' + self.vars["EXPORT_END_MONTH"].get() + '-' + self.vars["EXPORT_END_DAY"].get()
+        default_filename = f"{filename_prefix}-{start_date}至{end_date}.csv"
+        # 即使月份输入不严谨，也不会影响输出结果
+        f_db_path = self.get_db_path()
+        if not os.path.exists(f_db_path):
+            messagebox.showerror("文件不存在", "扫描录入数据库不存在，请在完成扫描后导出！")
+        save_f = filedialog.asksaveasfilename(initialfile=default_filename, defaultextension=".csv", filetypes=[("CSV Files", "*.csv")])
+        if not save_f:
+            return
+        with sqlite3.connect(f_db_path) as conn:
+            query = f"SELECT serial, datetime(scan_time, 'localtime') AS scan_time, notes FROM {table_name} WHERE strftime('%Y-%m-%d', scan_time, 'localtime') BETWEEN ? AND ?"
+            cursor = conn.execute(query, (start_date, end_date))
+            with open(save_f, 'w', newline='', encoding='utf-8-sig') as f:
+                writer = csv.writer(f)
+                writer.writerow([f"{serial_name}", "录入时间", f"{serial_state}"])
+                count = 0
+                for row in cursor:
+                    writer.writerow(row)
+                    count += 1
+        messagebox.showinfo("导出成功", f"范围{start_date}至{end_date}的{filename_prefix}导出完成。\n共{count}条记录。")
+
+
+if __name__ == "__main__":
+    IntegratedApp().mainloop()
