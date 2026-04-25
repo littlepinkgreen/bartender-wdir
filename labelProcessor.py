@@ -374,14 +374,9 @@ class LabelProductionFrame(tk.Frame):
         self.result_entry.insert(0, self.get_full_serial(self.vars["H_START"].get()))
         self.result_entry.config(state="readonly")
     # 按钮阵列
-    def build_radios(self, container, var, options, cols, state="normal", **style):
-        if isinstance(state, (list, tuple)):
-            states = state
-        else:
-            states = [state] * len(options)
+    def build_radios(self, container, var, options, cols, **style):
         for i, (txt, val) in enumerate(options):
-            btn_state = states[i] if i < len(states) else "normal"
-            tk.Radiobutton(container, text=txt, variable=var, value=val, command=self.on_change, state=btn_state, **style).grid(
+            tk.Radiobutton(container, text=txt, variable=var, value=val, command=self.on_change, **style).grid(
                 row=i // cols, column=i % cols, sticky="nsew", padx=2, pady=1)
             container.grid_columnconfigure(i % cols, weight=1)
     #
