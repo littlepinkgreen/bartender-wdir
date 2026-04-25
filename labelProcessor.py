@@ -223,11 +223,11 @@ class LabelProductionFrame(tk.Frame):
             "C": tk.StringVar(value=datetime.now().strftime("%Y")),
             "D": tk.StringVar(value=datetime.now().strftime("%m")),
             "E": tk.StringVar(value="0"),
-            "F": tk.StringVar(value="1"),
+            "F": tk.StringVar(value="2"),
             "G": tk.StringVar(value="12"),
             "H_START": tk.StringVar(value="1"),
             "H_AMOUNT": tk.StringVar(value="4000"),
-            "I": tk.StringVar(value="C0301A"),
+            "I": tk.StringVar(value=""),
             "J": tk.StringVar(value="1"),
             "K": tk.StringVar(value=""),
             "L": tk.StringVar(value=""),
@@ -276,34 +276,44 @@ class LabelProductionFrame(tk.Frame):
         # 选项
         for text, var, options, cols in [
             ("E-相线电压", "E",
-             [("0: 单2 100V", "0"), ("1: 单2 200V", "1"), ("2: 单3 100/200V", "2"), ("3: 三3 200V", "3"),
-              ("4: 单三3 100/200V", "4"), ("5: 单2 100V,200V", "5")], 3),
+             [("0: 单相2线 100V", "0"), ("1: 单相2线 200V", "1"), ("2: 单相3线 100/200V", "2"), ("3: 三相3线 200V", "3"),
+              ("4: 单相、三相3线 100/200V", "4"), ("5: 单相2线 100V,200V", "5")], 3),
             ("F-容量范围", "F",
              [("1: 5A", "1"), ("2: 30A", "2"), ("3: 60A", "3"), ("4: 120A", "4"), ("5: 200A", "5"), ("6: 250A", "6")], 3),
             ("G-制造商", "G",
              [("12: 厂家12", "12"), ("Z : 厂家Z ", "Z ")], 2),
-            ("I-型号名选择", "I",
-             [("C0301A-单2 100V30A", "C0301A"), ("C0302A-单2 200V30A", "C0302A"), ("C0601A-单2 100V60A", "C0601A"),
-              ("C0602A-单2 200V60A", "C0602A"), ("C0603A-单三3 60A", "C0603A"), ("C1201A-单2 100V120A", "C1201A"),
-              ("C1202A-单2 200V120A", "C1202A"), ("C1203A-单三3 120A", "C1203A")], 4),
             ("J-构造类别区分", "J",
              [("1: 单独计器 压线螺丝", "1"), ("2: 120A 端子固定开闭", "2"), ("3: 120A 压接端子", "3"),
               ("4: 250A 5端子", "4"), ("5: 250A 6端子", "5"), ("6: 5A 压线螺丝", "6")], 2)
         ]:
             option_group = tk.LabelFrame(self, text=text, **label_style)
             option_group.pack(fill = "both", padx=20, pady=2)
-            self.build_radios(option_group, self.vars[var], options, cols, **radio_style)
+            if var == "E":
+                # E-相线电压：启用第1、2、5个选项（索引0、1、4）
+                state = ["normal", "normal", "disabled", "disabled", "normal", "disabled"]
+            elif var == "F":
+                # F-容量范围：启用第2、3、4个选项（索引1、2、3）
+                state = ["disabled", "normal", "normal", "normal", "disabled", "disabled"]
+            elif var == "J":
+                # G-制造商：启用第1个选项（索引0）
+                state = ["normal", "disabled", "disabled", "disabled", "disabled", "disabled"]
+            else:
+                state = "normal"
+            self.build_radios(option_group, self.vars[var], options, cols, state, **radio_style)
         # 序号设置
         h_frame = tk.Frame(self, bg="#f0f0f0")
         h_frame.pack(fill = "both", padx=20, pady=5)
-        row_h = tk.Frame(h_frame, bg="#f0f0f0")
-        row_h.pack(fill = "both", pady=5)
-        self.hstart_entry = self.create_entry(row_h, "H-起始制造编号:", self.vars["H_START"], 8, "normal")
-        self.create_entry(row_h, "H-连续打印数量:", self.vars["H_AMOUNT"], 8, "normal")
-        self.hend_entry = self.create_entry(row_h, "H-最末制造编号:", tk.StringVar(
+        row_hi = tk.Frame(h_frame, bg="#f0f0f0")
+        row_hi.pack(fill = "both", pady=5)
+        self.hstart_entry = self.create_entry(row_hi, "H-起始制造编号:", self.vars["H_START"], 8, "normal")
+        self.create_entry(row_hi, "H-连续打印数量:", self.vars["H_AMOUNT"], 8, "normal")
+        self.hend_entry = self.create_entry(row_hi, "H-最末制造编号:", tk.StringVar(
             value = str(
                 int(self.vars["H_START"].get() if self.vars["H_START"].get() else 0) +
                 int(self.vars["H_AMOUNT"].get() if self.vars["H_AMOUNT"].get() else 0) - 1).zfill(7)), 8, "disabled")
+        
+        # I-型号名自动生成
+        self.i_entry = self.create_entry(row_hi, "I-型号名:", tk.StringVar(value=self.calculate_i_value()), 8, "disabled")
 
         # 导出打印记录按钮
         export_frame = tk.LabelFrame(self, text="打印记录导出", **label_style)
@@ -362,6 +372,30 @@ class LabelProductionFrame(tk.Frame):
         if hasattr(self, "button_print"): # 确保不会随意触发打印按钮
             self.button_print.config(state="disabled", bg="#7f8c8d")
     # 更新生成的序列号
+    def calculate_i_value(self):
+        e_value = self.vars["E"].get()
+        f_value = self.vars["F"].get()
+        
+        # F选项对应XXX值
+        f_map = {
+            "2": "030",
+            "3": "060",
+            "4": "120"
+        }
+        xxx = f_map.get(f_value, "030")  # 默认值030
+        
+        # E选项对应Y值
+        e_map = {
+            "0": "1",
+            "1": "2",
+            "4": "3"
+        }
+        y = e_map.get(e_value, "1")  # 默认值1
+        
+        i_value = f"C{xxx}{y}A"
+        self.vars["I"].set(i_value)  # 缓存到vars中
+        return i_value
+    
     def update_result(self):
         self.hend_entry.config(state="normal")
         self.hend_entry.delete(0, tk.END)
@@ -369,14 +403,26 @@ class LabelProductionFrame(tk.Frame):
                 int(self.vars["H_START"].get() if self.vars["H_START"].get() else 0) +
                 int(self.vars["H_AMOUNT"].get() if self.vars["H_AMOUNT"].get() else 0) - 1).zfill(7))
         self.hend_entry.config(state="disabled")
+        
+        # 更新I值
+        self.i_entry.config(state="normal")
+        self.i_entry.delete(0, tk.END)
+        self.i_entry.insert(0, self.calculate_i_value())
+        self.i_entry.config(state="disabled")
+        
         self.result_entry.config(state="normal")
         self.result_entry.delete(0, tk.END)
         self.result_entry.insert(0, self.get_full_serial(self.vars["H_START"].get()))
         self.result_entry.config(state="readonly")
     # 按钮阵列
-    def build_radios(self, container, var, options, cols, **style):
+    def build_radios(self, container, var, options, cols, state="normal", **style):
+        if isinstance(state, (list, tuple)):
+            states = state
+        else:
+            states = [state] * len(options)
         for i, (txt, val) in enumerate(options):
-            tk.Radiobutton(container, text=txt, variable=var, value=val, command=self.on_change, **style).grid(
+            btn_state = states[i] if i < len(states) else "normal"
+            tk.Radiobutton(container, text=txt, variable=var, value=val, command=self.on_change, state=btn_state, **style).grid(
                 row=i // cols, column=i % cols, sticky="nsew", padx=2, pady=1)
             container.grid_columnconfigure(i % cols, weight=1)
     #
@@ -438,11 +484,13 @@ class LabelProductionFrame(tk.Frame):
     # 结果处生成完整序列框
     def get_full_serial(self, h_value):
         v = self.vars
-        return (v["A"].get() + v["B"].get() + v["C"].get().zfill(4) +
-                v["D"].get().zfill(2) + v["E"].get() + v["F"].get() +
-                v["G"].get().ljust(2) + str(h_value).zfill(7)[:7] +
-                v["I"].get() + v["J"].get() +
-                v["K"].get().upper().ljust(5)[:5] + v["L"].get().upper().ljust(6)[:6])
+        return (
+            v["A"].get() + v["B"].get() + v["C"].get().zfill(4) +
+            v["D"].get().zfill(2) + v["E"].get() + v["F"].get() +
+            v["G"].get().ljust(2) + str(h_value).zfill(7)[:7] +
+            v["I"].get() + v["J"].get() +
+            v["K"].get().upper().ljust(5)[:5] + v["L"].get().upper().ljust(6)[:6]
+        )
     # 保存连接Bartender的数据库文件（json字段）
     def save_test_json(self):
         v = self.vars

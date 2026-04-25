@@ -1,0 +1,9 @@
+[
+    {
+        "work_dir": "D:/Bartender-wdir/test",
+        "btw_path": "D:/Bartender-wdir/test/QR_json.btw",
+        "bt_exe": "D:/Program Files/Seagull/BarTender 11.8/BarTend.exe",
+        "db_dir": "D:/Bartender-wdir/test",
+        "printer": "Microsoft Print to PDF"
+    }
+]
