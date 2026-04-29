@@ -107,6 +107,7 @@ class MainMenu(tk.Frame):
                   command=lambda: self.controller.show_frame("SettingsFrame"), state="normal").pack(pady=40)
         tk.Button(self, text="退出系统", bg="#e74c3c", fg="white", **button_opt,
                   command=controller.quit, state="normal").pack(pady=40)
+        tk.Label(self, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#2c3e50").pack(side="bottom", pady=5)
     # 检测配置文件齐全了才可以运行标签功能
     def safe_launch(self, frame_name):
         if not self.controller.is_base_config_valid():
@@ -173,6 +174,7 @@ class SettingsFrame(tk.Frame):
             self.printer_combo.grid(row=4, column=1, padx=10, sticky="w")
         tk.Button(self, text="保存配置", command=self.save_settings, bg="#27ae60", fg="white",
                       font=("微软雅黑", 20, "bold"), width=25, pady=12, bd=0, cursor="hand2").pack(pady=20)
+        tk.Label(self, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#f0f0f0").pack(side="bottom", pady=5)
     # 读取路径
     def pick_path(self, var, mode):
         if mode == "dir":
@@ -358,6 +360,7 @@ class LabelProductionFrame(tk.Frame):
                                    state="disabled", bg="#7f8c8d", fg="white", font=("微软雅黑", 12, "bold"), padx=30,
                                    pady=10, bd=0, cursor="hand2")
         self.button_print.pack(side="left", padx=10)
+        tk.Label(self, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#f0f0f0").pack(side="bottom", pady=5)
     # 快捷创建输入框
     def create_entry(self, container, label, var, width, state):
         tk.Label(container, text=label, font=("微软雅黑", 10), bg="#f0f0f0").pack(side="left", padx=(10, 2))
@@ -660,6 +663,7 @@ class LabelScanFrame(tk.Frame):
         tk.Button(export_button_frame, text="导出解锁记录", command=lambda: self.export_record_csv(
             "解锁记录", "unlock_logs", "触发序列号", "解锁人"),
                   bg="blue", fg="white", font=("微软雅黑", 12, "bold"), padx=10).pack(side="left", padx=20)
+        tk.Label(self, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#f0f0f0").pack(side="bottom", pady=5)
 
 
     def get_db_path(self):
