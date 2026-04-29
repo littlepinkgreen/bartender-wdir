@@ -11,6 +11,67 @@ import pygetwindow as gw
 import pyautogui
 from collections import deque
 
+# 使用期限配置
+EXPIRATION_FILE = "expiration.dat"  # 存储期限日期的文件（加密格式）
+RENEW_PASSWORD = "admin990507"      # 续期密码
+ENCRYPT_KEY = b"admin990507"   # 加密密钥（仅程序内部使用）
+
+def xor_encrypt(data, key):
+    """简单的XOR加密，防止手动修改"""
+    return bytes([b ^ key[i % len(key)] for i, b in enumerate(data)])
+
+def load_expiration_date():
+    """从加密文件加载期限日期，不存在则返回默认日期"""
+    default_date = datetime(2026, 5, 31)
+    if os.path.exists(EXPIRATION_FILE):
+        try:
+            with open(EXPIRATION_FILE, "rb") as f:
+                encrypted_data = f.read()
+            decrypted_data = xor_encrypt(encrypted_data, ENCRYPT_KEY)
+            date_str = decrypted_data.decode("utf-8").strip()
+            # 验证格式是否正确
+            return datetime.strptime(date_str, "%Y-%m-%d")
+        except:
+            # 文件被篡改或格式错误，使用默认日期并重新保存
+            save_expiration_date(default_date)
+            return default_date
+    else:
+        # 首次运行，保存默认日期
+        save_expiration_date(default_date)
+        return default_date
+
+def save_expiration_date(date):
+    """加密保存期限日期到文件"""
+    date_str = date.strftime("%Y-%m-%d")
+    encrypted_data = xor_encrypt(date_str.encode("utf-8"), ENCRYPT_KEY)
+    with open(EXPIRATION_FILE, "wb") as f:
+        f.write(encrypted_data)
+
+def get_days_until_expiration():
+    """计算距离期限日期的天数"""
+    expiration = load_expiration_date()
+    today = datetime.now().date()
+    delta = expiration.date() - today
+    return delta.days
+
+def renew_expiration():
+    """续期一个月并保存"""
+    current_date = load_expiration_date()
+    import calendar
+    year = current_date.year
+    month = current_date.month
+    # 计算下个月的最后一天
+    if month == 12:
+        next_month = 1
+        next_year = year + 1
+    else:
+        next_month = month + 1
+        next_year = year
+    _, last_day = calendar.monthrange(next_year, next_month)
+    new_date = datetime(next_year, next_month, last_day)
+    save_expiration_date(new_date)
+    return new_date
+
 # 关键文件与数据源文件名设置
 GLOBAL_CONFIG = "config.json"
 PRINT_RECORD_NAME = "print_record.db"
@@ -88,6 +149,9 @@ class MainMenu(tk.Frame):
         super().__init__(parent)
         self.controller = controller
         self.configure(bg="#2c3e50")
+        # 使用期限提示（显示在最上方）
+        self.expiration_label = tk.Label(self, font=("微软雅黑", 10), fg="white", bg="#2c3e50", cursor="hand2")
+        self.expiration_label.pack(pady=5)
         # 设置提示文本
         (tk.Label(self, text="端子标签集成管理系统", font=("微软雅黑", 26, "bold"), fg="#ecf0f1", bg="#2c3e50")
          .pack(pady=50))
@@ -99,15 +163,21 @@ class MainMenu(tk.Frame):
             "bd": 0, #无边框
             "cursor": "hand2" #悬停手势
         }
-        tk.Button(self, text="标签批量打印", bg="#3498db", fg="white", **button_opt,
-                  command=lambda: self.safe_launch("LabelProductionFrame"), state="normal").pack(pady=40)
-        tk.Button(self, text="标签扫描入库", bg="#2ecc71", fg="white", **button_opt,
-                  command=lambda: self.safe_launch("LabelScanFrame"), state="normal").pack(pady=40)
-        tk.Button(self, text="基本设置", bg="#95a5a6", fg="white", **button_opt,
-                  command=lambda: self.controller.show_frame("SettingsFrame"), state="normal").pack(pady=40)
+        self.btn_production = tk.Button(self, text="标签批量打印", bg="#3498db", fg="white", **button_opt,
+                  command=lambda: self.safe_launch("LabelProductionFrame"), state="normal")
+        self.btn_production.pack(pady=40)
+        self.btn_scan = tk.Button(self, text="标签扫描入库", bg="#2ecc71", fg="white", **button_opt,
+                  command=lambda: self.safe_launch("LabelScanFrame"), state="normal")
+        self.btn_scan.pack(pady=40)
+        self.btn_settings = tk.Button(self, text="基本设置", bg="#95a5a6", fg="white", **button_opt,
+                  command=lambda: self.controller.show_frame("SettingsFrame"), state="normal")
+        self.btn_settings.pack(pady=40)
         tk.Button(self, text="退出系统", bg="#e74c3c", fg="white", **button_opt,
                   command=controller.quit, state="normal").pack(pady=40)
         tk.Label(self, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#2c3e50").pack(side="bottom", pady=5)
+        # 按钮创建后再调用更新方法，确保按钮已存在
+        self.update_expiration_label()
+        self.expiration_label.bind("<Button-1>", self.on_expiration_click)
     # 检测配置文件齐全了才可以运行标签功能
     def safe_launch(self, frame_name):
         if not self.controller.is_base_config_valid():
@@ -115,6 +185,36 @@ class MainMenu(tk.Frame):
             self.controller.show_frame("SettingsFrame")
         else:
             self.controller.show_frame(frame_name)
+
+    def update_expiration_label(self):
+        """更新使用期限提示标签"""
+        days = get_days_until_expiration()
+        if days > 0:
+            self.expiration_label.config(text=f"离使用期限还有{days}日")
+            self.expiration_label.config(fg="white", cursor="arrow")
+            # 启用所有功能按钮
+            self.btn_production.config(state="normal", bg="#3498db")
+            self.btn_scan.config(state="normal", bg="#2ecc71")
+            self.btn_settings.config(state="normal", bg="#95a5a6")
+        else:
+            self.expiration_label.config(text="已到达使用期限，请出品方输入续期密码")
+            self.expiration_label.config(fg="#ff6b6b", cursor="hand2")
+            # 禁用所有功能按钮（只保留退出系统可用）
+            self.btn_production.config(state="disabled", bg="#7f8c8d")
+            self.btn_scan.config(state="disabled", bg="#7f8c8d")
+            self.btn_settings.config(state="disabled", bg="#7f8c8d")
+
+    def on_expiration_click(self, event):
+        """点击期限提示标签的处理"""
+        days = get_days_until_expiration()
+        if days <= 0:
+            pwd = simpledialog.askstring("续期", "请输入续期密码：", show='*', parent=self)
+            if pwd == RENEW_PASSWORD:
+                new_date = renew_expiration()
+                self.update_expiration_label()
+                messagebox.showinfo("成功", f"续期成功！新期限为 {new_date.strftime('%Y年%m月%d日')}", parent=self)
+            elif pwd is not None:
+                messagebox.showerror("错误", "密码错误", parent=self)
 
 # ==========================================
 # 模块三：设置界面
