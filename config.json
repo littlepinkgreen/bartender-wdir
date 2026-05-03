@@ -4,6 +4,7 @@
         "btw_path": "D:/Bartender-wdir/test/QR_json.btw",
         "bt_exe": "D:/Program Files/Seagull/BarTender 11.8/BarTend.exe",
         "db_dir": "D:/Bartender-wdir/test",
+        "check_path": "D:/Bartender-wdir/test/SpotInspection.xlsm",
         "printer": "Microsoft Print to PDF"
     }
 ]

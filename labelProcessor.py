@@ -254,7 +254,8 @@ class SettingsFrame(tk.Frame):
             ("工作目录:", "work_dir", "dir"),
             ("BTW模板路径:", "btw_path", "file"),
             ("Bartender程序:", "bt_exe", "file"),
-            ("数据库目录:", "db_dir", "dir")
+            ("数据库目录:", "db_dir", "dir"),
+            ("点检文件路径:", "check_path", "file")
         ]
         for i, (label, key, mode) in enumerate(fields):
             tk.Label(container, text=label, bg="#f0f0f0",
@@ -266,12 +267,12 @@ class SettingsFrame(tk.Frame):
             tk.Button(container, text=" 浏览... ",
                       command=lambda v=var, m=mode: self.pick_path(v, m),
                       padx=10).grid(row=i, column=2)
-            tk.Label(container, text="默认打印机 (必填):", bg="#f0f0f0",
-            font=("微软雅黑", 15)).grid(row=4, column=0, sticky = "e", pady = 20)
-            self.printer_var = tk.StringVar(value=self.controller.config_data.get("printer", ""))
-            self.printer_combo = ttk.Combobox(container, textvariable=self.printer_var, values=self.printer_list,
-                                              width=45, state="readonly", font=("Arial", 10))
-            self.printer_combo.grid(row=4, column=1, padx=10, sticky="w")
+        tk.Label(container, text="默认打印机 (必填):", bg="#f0f0f0",
+            font=("微软雅黑", 15)).grid(row=5, column=0, sticky = "e", pady = 20)
+        self.printer_var = tk.StringVar(value=self.controller.config_data.get("printer", ""))
+        self.printer_combo = ttk.Combobox(container, textvariable=self.printer_var, values=self.printer_list,
+                                          width=45, state="readonly", font=("Arial", 10))
+        self.printer_combo.grid(row=5, column=1, padx=10, sticky="w")
         tk.Button(self, text="保存配置", command=self.save_settings, bg="#27ae60", fg="white",
                       font=("微软雅黑", 20, "bold"), width=25, pady=12, bd=0, cursor="hand2").pack(pady=20)
         tk.Label(self, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#f0f0f0").pack(side="bottom", pady=5)
@@ -292,6 +293,7 @@ class SettingsFrame(tk.Frame):
             "btw_path": self.entries["btw_path"].get(),
             "bt_exe": self.entries["bt_exe"].get(),
             "db_dir": self.entries["db_dir"].get(),
+            "check_path": self.entries["check_path"].get(),
             "printer": self.printer_var.get()
         }
         if not all([new_config["work_dir"],
