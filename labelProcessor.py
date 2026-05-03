@@ -638,6 +638,10 @@ class LabelProductionFrame(tk.Frame):
                 pyautogui.hotkey('ctrl', 'p')
         self.button_check.config(state="disabled", bg="#7f8c8d")
         self.button_print.config(state="disabled", bg="#7f8c8d")
+        check_path = self.controller.config_data.get("check_path")
+        if check_path and os.path.exists(check_path):
+            if messagebox.askyesno("点检", "已启动Bartender，是否打开点检文件？"):
+                os.startfile(check_path)
         messagebox.showwarning("注意","请在打印完毕后关闭Bartender标签软件！")
         self.button_check.config(state="normal", bg="#f39c12")
 
