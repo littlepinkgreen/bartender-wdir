@@ -769,8 +769,104 @@ class LabelScanFrame(tk.Frame):
         tk.Button(export_button_frame, text="导出解锁记录", command=lambda: self.export_record_csv(
             "解锁记录", "unlock_logs", "触发序列号", "解锁人"),
                   bg="blue", fg="white", font=("微软雅黑", 12, "bold"), padx=10).pack(side="left", padx=20)
+
+        compare_frame = tk.LabelFrame(self, text="入库与检测记录比对", **label_style)
+        compare_frame.pack(fill = "both", padx=20, pady=5)
+        scan_row = tk.Frame(compare_frame, bg="#f0f0f0")
+        scan_row.pack(side="top", fill="both", pady=5)
+        tk.Label(scan_row, text="扫描CSV路径:", bg="#f0f0f0", font=("微软雅黑", 10)).pack(side="left", padx=5)
+        self.scan_csv_var = tk.StringVar()
+        tk.Entry(scan_row, textvariable=self.scan_csv_var, width=60, font=("Arial", 10)).pack(side="left", padx=5)
+        tk.Button(scan_row, text=" 浏览... ", command=lambda: self.pick_csv_file(self.scan_csv_var),
+                  padx=5).pack(side="left", padx=5)
+        check_row = tk.Frame(compare_frame, bg="#f0f0f0")
+        check_row.pack(side="top", fill="both", pady=5)
+        tk.Label(check_row, text="检测CSV路径:", bg="#f0f0f0", font=("微软雅黑", 10)).pack(side="left", padx=5)
+        self.check_csv_var = tk.StringVar()
+        tk.Entry(check_row, textvariable=self.check_csv_var, width=60, font=("Arial", 10)).pack(side="left", padx=5)
+        tk.Button(check_row, text=" 浏览... ", command=lambda: self.pick_csv_file(self.check_csv_var),
+                  padx=5).pack(side="left", padx=5)
+        compare_button_frame = tk.Frame(compare_frame, bg="#f0f0f0")
+        compare_button_frame.pack(side="top", pady=10)
+        tk.Button(compare_button_frame, text="比对并生成结果文件", command=self.compare_records,
+                  bg="#27ae60", fg="white", font=("微软雅黑", 12, "bold"), padx=10).pack(side="left", padx=20)
+
         tk.Label(self, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#f0f0f0").pack(side="bottom", pady=5)
 
+    def pick_csv_file(self, var):
+        path = filedialog.askopenfilename(filetypes=[("CSV Files", "*.csv")])
+        if path:
+            var.set(path)
+
+    def compare_records(self):
+        scan_path = self.scan_csv_var.get()
+        check_path = self.check_csv_var.get()
+        if not scan_path:
+            messagebox.showwarning("提示", "请选择扫描CSV文件！")
+            return
+        if not check_path:
+            messagebox.showwarning("提示", "请选择检测CSV文件！")
+            return
+        if not os.path.exists(scan_path):
+            messagebox.showerror("错误", "扫描CSV文件不存在！")
+            return
+        if not os.path.exists(check_path):
+            messagebox.showerror("错误", "检测CSV文件不存在！")
+            return
+        try:
+            scan_serials = set()
+            with open(scan_path, 'r', encoding='utf-8-sig') as f:
+                reader = csv.reader(f)
+                next(reader, None)
+                for row in reader:
+                    if row:
+                        scan_serials.add(row[0].strip())
+            check_serials = set()
+            with open(check_path, 'r', encoding='utf-8-sig') as f:
+                reader = csv.reader(f)
+                next(reader, None)
+                for row in reader:
+                    if row:
+                        check_serials.add(row[0].strip())
+            if len(check_serials) < len(scan_serials):
+                messagebox.showerror("错误", "检测合格品条目少于扫描入库条目，请重新检查并加载文件")
+                return
+            only_in_scan = scan_serials - check_serials
+            is_passed = len(only_in_scan) == 0
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            default_filename = f"比对结果_{timestamp}.csv"
+            save_path = filedialog.asksaveasfilename(initialfile=default_filename, defaultextension=".csv",
+                                                     filetypes=[("CSV Files", "*.csv")])
+            if not save_path:
+                return
+            with open(save_path, 'w', newline='', encoding='utf-8-sig') as f:
+                writer = csv.writer(f)
+                writer.writerow(["比对结果报告"])
+                writer.writerow([f"生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"])
+                writer.writerow([f"扫描文件: {scan_path}"])
+                writer.writerow([f"检测文件: {check_path}"])
+                writer.writerow([])
+                writer.writerow([f"扫描入库数据共{len(scan_serials)}条"])
+                writer.writerow([f"检测合格数据共{len(check_serials)}条"])
+                if is_passed:
+                    writer.writerow(["所有扫描入库数据均在检测合格数据中找到"])
+                    writer.writerow(["本次比对结果：合格"])
+                else:
+                    writer.writerow([f"扫描入库数据中有{len(only_in_scan)}条在检测合格数据中未找到"])
+                    writer.writerow([])
+                    writer.writerow(["未找到的序列号:"])
+                    for s in sorted(only_in_scan):
+                        writer.writerow([s])
+                    writer.writerow(["本次比对结果：不合格"])
+            if is_passed:
+                messagebox.showinfo("合格", f"扫描入库数据共{len(scan_serials)}条\n检测合格数据共{len(check_serials)}条\n所有扫描入库数据均在检测合格数据中找到\n\n本次比对结果：合格")
+            else:
+                missing_list = "\n".join(sorted(only_in_scan)[:10])
+                if len(only_in_scan) > 10:
+                    missing_list += f"\n...（共{len(only_in_scan)}条，仅显示前10条）"
+                messagebox.showerror("不合格", f"扫描入库数据共{len(scan_serials)}条\n检测合格数据共{len(check_serials)}条\n扫描入库数据中有{len(only_in_scan)}条在检测合格数据中未找到\n\n未找到的序列号：\n{missing_list}\n\n本次比对结果：不合格")
+        except Exception as e:
+            messagebox.showerror("错误", f"比对失败：{str(e)}")
 
     def get_db_path(self):
         db_dir = self.controller.config_data.get("db_dir")
