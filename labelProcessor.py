@@ -604,7 +604,8 @@ class LabelProductionFrame(tk.Frame):
             "A": v["A"].get(), "B": v["B"].get(), "C": v["C"].get().zfill(4),
             "D": v["D"].get().zfill(2),
             "E": v["E"].get(), "F": v["F"].get(),
-            "G": v["G"].get().ljust(2), "H": v["H_START"].get().zfill(7)[:7],
+            "G": v["G"].get().ljust(2), 
+            "H": str(int(v["H_START"].get()) + int(v["H_AMOUNT"].get()) - 1).zfill(7)[:7],
             "I": v["I"].get().ljust(6), "J": v["J"].get(),
             "K": v["K"].get().upper().ljust(5)[:5], "L": v["L"].get().upper().ljust(6)[:6],
             "AMOUNT": v["H_AMOUNT"].get(),
@@ -718,8 +719,8 @@ class LabelScanFrame(tk.Frame):
         tk.Button(navi_bar, text="返回主菜单", command=lambda: self.controller.show_frame("MainMenu"),
                   bg="#2ecc71", fg="white", bd=0, padx=25, pady=15,
                   font=("微软雅黑", 12, "bold")).pack(side="right", padx=25)
-        tk.Label(self, text="精确长度扫描(38位)", font=("微软雅黑", 20, "bold")).pack(pady=15)
-        self.entry = tk.Entry(self, font=("Consolas", 22), width=40, bg="#FAFAFA")
+        tk.Label(self, text="精确长度扫描(38位)", font=("微软雅黑", 15, "bold")).pack(pady=15)
+        self.entry = tk.Entry(self, font=("Consolas", 15), width=40, bg="#FAFAFA")
         self.entry.pack(pady=10)
         # 扫描最后有一个回车键，调用扫描入库方法
         self.entry.bind('<Return>', self.process_scan)
@@ -729,7 +730,7 @@ class LabelScanFrame(tk.Frame):
 
         history_frame = tk.LabelFrame(self, text="最近成功记录", padx=10, pady=10, bg="#f0f0f0")
         history_frame.pack(fill = "both", padx=40, pady=10)
-        self.history_listbox = tk.Listbox(history_frame, font=("Consolas", 20), height=10)
+        self.history_listbox = tk.Listbox(history_frame, font=("Consolas", 12), height=10)
         self.history_listbox.pack(fill = "both")
 
         # 导出扫描录入记录按钮
