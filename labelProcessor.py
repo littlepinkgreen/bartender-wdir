@@ -84,7 +84,7 @@ class IntegratedApp(tk.Tk):
         super().__init__()
         #窗口标题和大小设置
         self.title("标签集成管理系统 v2.0")
-        self.geometry("1024x768")
+        self.geometry("1400x1024")
         self.admin_password = "kw710825"
         #设置文件加载
         self.config_data = {}
@@ -1069,9 +1069,22 @@ class LabelScanFrame(tk.Frame):
         self.is_locked = True
         self.entry.config(state='disabled', bg="#FFEBEE")
         self.status_label.config(text=f"锁定：{serial}", fg="red")
-        winsound.Beep(800, 1000)
+        self.play_alarm_sound()
         messagebox.showwarning("重复拦截", message, parent=self)
         self.show_unlock_dialog(serial)
+    
+    def play_alarm_sound(self):
+        import time
+        # 高频率尖锐警报声，持续10秒，使用间歇性响铃确保在嘈杂环境中可闻
+        start_time = time.time()
+        while time.time() - start_time < 10:
+            winsound.Beep(3000, 200)  # 高频尖锐声音，持续200ms
+            time.sleep(0.1)             # 间隔100ms
+            winsound.Beep(4000, 200)  # 更高频率，持续200ms
+            time.sleep(0.1)             # 间隔100ms
+            winsound.Beep(5000, 200)  # 最高频率，持续200ms
+            time.sleep(0.2)             # 间隔200ms
+    
     def show_unlock_dialog(self, serial):
         f_db_path = self.get_db_path()
         while True:
