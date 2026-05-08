@@ -835,6 +835,7 @@ class LabelScanFrame(tk.Frame):
                 return
             only_in_scan = scan_serials - check_serials
             is_passed = len(only_in_scan) == 0
+            self.show_result_dialog(is_passed)
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             default_filename = f"比对结果_{timestamp}.csv"
             save_path = filedialog.asksaveasfilename(initialfile=default_filename, defaultextension=".csv",
@@ -860,15 +861,21 @@ class LabelScanFrame(tk.Frame):
                     for s in sorted(only_in_scan):
                         writer.writerow([s])
                     writer.writerow(["本次比对结果：不合格"])
-            if is_passed:
-                messagebox.showinfo("合格", f"扫描入库数据共{len(scan_serials)}条\n检测合格数据共{len(check_serials)}条\n所有扫描入库数据均在检测合格数据中找到\n\n本次比对结果：合格")
-            else:
-                missing_list = "\n".join(sorted(only_in_scan)[:10])
-                if len(only_in_scan) > 10:
-                    missing_list += f"\n...（共{len(only_in_scan)}条，仅显示前10条）"
-                messagebox.showerror("不合格", f"扫描入库数据共{len(scan_serials)}条\n检测合格数据共{len(check_serials)}条\n扫描入库数据中有{len(only_in_scan)}条在检测合格数据中未找到\n\n未找到的序列号：\n{missing_list}\n\n本次比对结果：不合格")
         except Exception as e:
             messagebox.showerror("错误", f"比对失败：{str(e)}")
+
+    def show_result_dialog(self, is_passed):
+        dialog = tk.Toplevel(self)
+        dialog.title("比对结果")
+        dialog.geometry("600x300")
+        dialog.resizable(False, False)
+        dialog.transient(self)
+        dialog.grab_set()
+        label_text = "比对合格" if is_passed else "比对不合格"
+        label_color = "#27ae60" if is_passed else "#e74c3c"
+        tk.Label(dialog, text=label_text, font=("微软雅黑", 24, "bold"), fg=label_color).pack(expand=True)
+        tk.Button(dialog, text="继续导出", command=dialog.destroy, width=15, font=("微软雅黑", 12)).pack(pady=10)
+        dialog.wait_window() #阻塞模式
 
     def get_db_path(self):
         db_dir = self.controller.config_data.get("db_dir")
