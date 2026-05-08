@@ -83,8 +83,8 @@ class IntegratedApp(tk.Tk):
     def __init__(self):
         super().__init__()
         #窗口标题和大小设置
-        self.title("标签集成管理系统 v1.0")
-        self.geometry("1200x1000")
+        self.title("标签集成管理系统 v2.0")
+        self.geometry("1024x768")
         self.admin_password = "kw710825"
         #设置文件加载
         self.config_data = {}
@@ -103,6 +103,9 @@ class IntegratedApp(tk.Tk):
         self.show_frame("MainMenu")
         self.show_unlock_dialog()
         self.refresh_all_frames()
+        
+        # 设置关闭确认
+        self.protocol("WM_DELETE_WINDOW", self.on_closing)
 
 
     #不提倡软件exe文件到处换位置，配置文件仅在工作目录生成
@@ -139,6 +142,11 @@ class IntegratedApp(tk.Tk):
                 return
             else:
                 messagebox.showerror("错误", "密码错误", parent=self)
+    
+    # 关闭窗口确认
+    def on_closing(self):
+        if messagebox.askokcancel("确认关闭", "确定要关闭系统吗？", parent=self):
+            self.destroy()
 
 # ==========================================
 # 模块零：主菜单
@@ -445,7 +453,7 @@ class LabelProductionFrame(tk.Frame):
              [("1: 单独计器 压线螺丝", "1"), ("2: 120A 端子固定开闭", "2"), ("3: 120A 压接端子", "3"),
               ("4: 250A 5端子", "4"), ("5: 250A 6端子", "5"), ("6: 5A 压线螺丝", "6")], 2)
         ]:
-            option_group = tk.LabelFrame(self, text=text, **label_style)
+            option_group = tk.LabelFrame(main_content, text=text, **label_style)
             option_group.pack(fill = "both", padx=20, pady=2)
             if var == "E":
                 # E-相线电压：启用第1、2、5个选项（索引0、1、4）
@@ -796,13 +804,14 @@ class LabelScanFrame(tk.Frame):
         main_content.grid_rowconfigure(4, weight=1)
         main_content.grid_rowconfigure(5, weight=1)
         
-        tk.Label(main_content, text="精确长度扫描(38位)", font=("微软雅黑", 14, "bold"), bg="#f0f0f0").grid(row=0, column=0, pady=10)
+        tk.Label(main_content, text="精确长度扫描(38位)", font=("微软雅黑", 12, "bold"), bg="#f0f0f0").grid(row=0, column=0, pady=10)
         
-        self.entry = tk.Entry(main_content, font=("Consolas", 14), bg="#FAFAFA")
+        self.entry = tk.Entry(main_content, font=("Consolas", 12), bg="#FAFAFA")
         self.entry.grid(row=1, column=0, pady=10, padx=20, sticky="we")
         # 扫描最后有一个回车键，调用扫描入库方法
+        self.entry.bind('<Return>', self.process_scan)
 
-        self.status_label = tk.Label(main_content, text="● 等待初始化", font=("微软雅黑", 14, "bold"), fg="orange", bg="#f0f0f0")
+        self.status_label = tk.Label(main_content, text="● 等待初始化", font=("微软雅黑", 12, "bold"), fg="orange", bg="#f0f0f0")
         self.status_label.grid(row=2, column=0, pady=5)
 
         history_frame = tk.LabelFrame(main_content, text="最近成功记录", padx=10, pady=10, bg="#f0f0f0")
@@ -971,6 +980,19 @@ class LabelScanFrame(tk.Frame):
         dialog.resizable(False, False)
         dialog.transient(self)
         dialog.grab_set()
+        
+        # 计算居中位置
+        dialog.update_idletasks()
+        parent_x = self.winfo_rootx()
+        parent_y = self.winfo_rooty()
+        parent_width = self.winfo_width()
+        parent_height = self.winfo_height()
+        dialog_width = dialog.winfo_width()
+        dialog_height = dialog.winfo_height()
+        x = parent_x + (parent_width - dialog_width) // 2
+        y = parent_y + (parent_height - dialog_height) // 2
+        dialog.geometry(f"+{x}+{y}")
+        
         label_text = "比对合格" if is_passed else "比对不合格"
         label_color = "#27ae60" if is_passed else "#e74c3c"
         tk.Label(dialog, text=label_text, font=("微软雅黑", 24, "bold"), fg=label_color).pack(expand=True)
