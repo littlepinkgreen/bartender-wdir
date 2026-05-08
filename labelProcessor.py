@@ -84,7 +84,7 @@ class IntegratedApp(tk.Tk):
         super().__init__()
         #窗口标题和大小设置
         self.title("标签集成管理系统 v1.0")
-        self.geometry("1300x1100")
+        self.geometry("1200x1000")
         self.admin_password = "kw710825"
         #设置文件加载
         self.config_data = {}
@@ -150,32 +150,52 @@ class MainMenu(tk.Frame):
         super().__init__(parent)
         self.controller = controller
         self.configure(bg="#2c3e50")
+        
+        # 使用网格布局实现响应式
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_rowconfigure(1, weight=2)
+        self.grid_rowconfigure(2, weight=2)
+        self.grid_rowconfigure(3, weight=2)
+        self.grid_rowconfigure(4, weight=2)
+        self.grid_rowconfigure(5, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+        
         # 使用期限提示（显示在最上方）
         self.expiration_label = tk.Label(self, font=("微软雅黑", 10), fg="white", bg="#2c3e50", cursor="hand2")
-        self.expiration_label.pack(pady=5)
+        self.expiration_label.grid(row=0, column=0, pady=10)
+        
         # 设置提示文本
-        (tk.Label(self, text="端子标签集成管理系统", font=("微软雅黑", 26, "bold"), fg="#ecf0f1", bg="#2c3e50")
-         .pack(pady=50))
+        title_label = tk.Label(self, text="端子标签集成管理系统", font=("微软雅黑", 20, "bold"), fg="#ecf0f1", bg="#2c3e50")
+        title_label.grid(row=1, column=0)
+        
         # 用于后续解包的按钮设置
         button_opt = {
-            "font": ("微软雅黑", 20, "bold"),
-            "width":40,
-            "pady": 25,
-            "bd": 0, #无边框
-            "cursor": "hand2" #悬停手势
+            "font": ("微软雅黑", 12, "bold"),
+            "pady": 12,
+            "bd": 0,
+            "cursor": "hand2"
         }
+        
         self.btn_production = tk.Button(self, text="标签批量打印", bg="#3498db", fg="white", **button_opt,
                   command=lambda: self.safe_launch("LabelProductionFrame"), state="normal")
-        self.btn_production.pack(pady=40)
+        self.btn_production.grid(row=2, column=0, pady=10, padx=20, sticky="ew")
+        
         self.btn_scan = tk.Button(self, text="标签扫描入库", bg="#2ecc71", fg="white", **button_opt,
                   command=lambda: self.safe_launch("LabelScanFrame"), state="normal")
-        self.btn_scan.pack(pady=40)
+        self.btn_scan.grid(row=3, column=0, pady=10, padx=20, sticky="ew")
+        
         self.btn_settings = tk.Button(self, text="基本设置", bg="#95a5a6", fg="white", **button_opt,
                   command=lambda: self.controller.show_frame("SettingsFrame"), state="normal")
-        self.btn_settings.pack(pady=40)
-        tk.Button(self, text="退出系统", bg="#e74c3c", fg="white", **button_opt,
-                  command=controller.quit, state="normal").pack(pady=40)
-        tk.Label(self, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#2c3e50").pack(side="bottom", pady=5)
+        self.btn_settings.grid(row=4, column=0, pady=10, padx=20, sticky="ew")
+        
+        # 退出系统按钮
+        btn_quit = tk.Button(self, text="退出系统", bg="#e74c3c", fg="white", **button_opt,
+                  command=controller.quit, state="normal")
+        btn_quit.grid(row=5, column=0, pady=10, padx=20, sticky="ew")
+        
+        # 出品方标签
+        footer_label = tk.Label(self, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#2c3e50")
+        footer_label.grid(row=6, column=0, pady=5)
         # 按钮创建后再调用更新方法，确保按钮已存在
         self.update_expiration_label()
         self.expiration_label.bind("<Button-1>", self.on_expiration_click)
@@ -240,16 +260,31 @@ class SettingsFrame(tk.Frame):
             return ["Microsoft Print to PDF"]
     # 界面UI设置
     def setup_ui(self):
-        navi_bar = tk.Frame(self, bg="#7f8c8d", height=15)
-        navi_bar.pack(fill = "both")
+        # 导航栏
+        navi_bar = tk.Frame(self, bg="#7f8c8d")
+        navi_bar.pack(fill="both")
+        navi_bar.grid_columnconfigure(0, weight=1)
+        navi_bar.grid_columnconfigure(1, weight=1)
+        
         tk.Label(navi_bar, text="系统基本设置", fg="white", bg="#7f8c8d",
-                 font=("微软雅黑", 15, "bold")).pack(side="left", padx=25)
+                 font=("微软雅黑", 14, "bold")).grid(row=0, column=0, padx=20, sticky="w")
         tk.Button(navi_bar, text="返回主菜单", command=lambda: self.controller.show_frame("MainMenu"),
-                  bg="#95a5a6", fg="white", bd=0, padx=25, pady=15,
-                  font=("微软雅黑", 15, "bold")).pack(side="right",padx=25)
-        container = tk.LabelFrame(self, text="路径配置",
-                                  padx=20, pady=20, bg="#f0f0f0", font=("微软雅黑", 15, "bold"))
-        container.pack(fill="both", expand=True, padx=30, pady=20)
+                  bg="#95a5a6", fg="white", bd=0, padx=20, pady=8,
+                  font=("微软雅黑", 12, "bold")).grid(row=0, column=1, padx=20, sticky="e")
+        
+        # 主内容区
+        main_content = tk.Frame(self, bg="#f0f0f0")
+        main_content.pack(fill="both", expand=True, padx=20, pady=15)
+        
+        container = tk.LabelFrame(main_content, text="路径配置",
+                                  padx=15, pady=15, bg="#f0f0f0", font=("微软雅黑", 12, "bold"))
+        container.pack(fill="both", expand=True)
+        
+        # 设置网格布局权重
+        container.grid_columnconfigure(0, weight=0)
+        container.grid_columnconfigure(1, weight=1)
+        container.grid_columnconfigure(2, weight=0)
+        
         self.entries = {}
         fields = [
             ("工作目录:", "work_dir", "dir"),
@@ -260,23 +295,35 @@ class SettingsFrame(tk.Frame):
         ]
         for i, (label, key, mode) in enumerate(fields):
             tk.Label(container, text=label, bg="#f0f0f0",
-                     font=("微软雅黑", 15)).grid(row=i, column=0, sticky="e", pady=20)
+                     font=("微软雅黑", 12)).grid(row=i, column=0, sticky="e", pady=10, padx=5)
             var = tk.StringVar(value=self.controller.config_data.get(key, ""))
             self.entries[key] = var
-            tk.Entry(container, textvariable=var, width=50,
-                     font=("Arial", 10)).grid(row=i, column=1, padx=10)
-            tk.Button(container, text=" 浏览... ",
+            entry = tk.Entry(container, textvariable=var, font=("Arial", 10))
+            entry.grid(row=i, column=1, padx=10, sticky="we")
+            tk.Button(container, text="浏览",
                       command=lambda v=var, m=mode: self.pick_path(v, m),
-                      padx=10).grid(row=i, column=2)
+                      padx=10).grid(row=i, column=2, padx=5)
+        
+        # 打印机设置
         tk.Label(container, text="默认打印机 (必填):", bg="#f0f0f0",
-            font=("微软雅黑", 15)).grid(row=5, column=0, sticky = "e", pady = 20)
+            font=("微软雅黑", 12)).grid(row=5, column=0, sticky="e", pady=10, padx=5)
         self.printer_var = tk.StringVar(value=self.controller.config_data.get("printer", ""))
         self.printer_combo = ttk.Combobox(container, textvariable=self.printer_var, values=self.printer_list,
-                                          width=45, state="readonly", font=("Arial", 10))
-        self.printer_combo.grid(row=5, column=1, padx=10, sticky="w")
-        tk.Button(self, text="保存配置", command=self.save_settings, bg="#27ae60", fg="white",
-                      font=("微软雅黑", 20, "bold"), width=25, pady=12, bd=0, cursor="hand2").pack(pady=20)
-        tk.Label(self, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#f0f0f0").pack(side="bottom", pady=5)
+                                          state="readonly", font=("Arial", 10))
+        self.printer_combo.grid(row=5, column=1, padx=10, sticky="we")
+        
+        # 保存按钮区域
+        button_frame = tk.Frame(main_content, bg="#f0f0f0")
+        button_frame.pack(fill="both", pady=15)
+        button_frame.grid_columnconfigure(0, weight=1)
+        btn_save = tk.Button(button_frame, text="保存配置", command=self.save_settings, bg="#27ae60", fg="white",
+                      font=("微软雅黑", 12, "bold"), pady=10, bd=0, cursor="hand2")
+        btn_save.grid(row=0, column=0, padx=20, sticky="ew")
+        
+        # 页脚
+        footer_frame = tk.Frame(self, bg="#f0f0f0")
+        footer_frame.pack(fill="both", side="bottom")
+        tk.Label(footer_frame, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#f0f0f0").pack(pady=5)
     # 读取路径
     def pick_path(self, var, mode):
         if mode == "dir":
@@ -360,16 +407,23 @@ class LabelProductionFrame(tk.Frame):
             "selectcolor": "#cfe2ff",
             "pady": 5
         }
-        navi_bar = tk.Frame(self, bg="#34495e", height=15)
-        navi_bar.pack(fill = "both")
+        navi_bar = tk.Frame(self, bg="#34495e")
+        navi_bar.pack(fill="both")
+        navi_bar.grid_columnconfigure(0, weight=1)
+        navi_bar.grid_columnconfigure(1, weight=1)
+        
         tk.Label(navi_bar, text="标签批量打印", fg="white", bg="#34495e",
-                 font=("微软雅黑", 12, "bold")).pack(side="left", padx=25)
+                 font=("微软雅黑", 12, "bold")).grid(row=0, column=0, padx=20, sticky="w")
         tk.Button(navi_bar, text="返回主菜单", command=lambda: self.controller.show_frame("MainMenu"),
-                  bg="#7f8c8d", fg="white", bd=0, padx=25, pady=15,
-                  font=("微软雅黑", 12, "bold")).pack(side="right", padx=25)
+                  bg="#7f8c8d", fg="white", bd=0, padx=20, pady=8,
+                  font=("微软雅黑", 12, "bold")).grid(row=0, column=1, padx=20, sticky="e")
+        # 主内容区
+        main_content = tk.Frame(self, bg="#f0f0f0")
+        main_content.pack(fill="both", expand=True, padx=20, pady=5)
+        
         # 基本信息输入框
-        data_frame = tk.Frame(self, bg="#f0f0f0")
-        data_frame.pack(fill = "both", padx=20, pady=5)
+        data_frame = tk.Frame(main_content, bg="#f0f0f0")
+        data_frame.pack(fill = "both", pady=5)
         row1 = tk.Frame(data_frame, bg="#f0f0f0")
         row1.pack(fill = "both", pady=5)
         self.create_entry(row1, "A-端子识别:", self.vars["A"], 8, "disabled")
@@ -406,7 +460,7 @@ class LabelProductionFrame(tk.Frame):
                 state = "normal"
             self.build_radios(option_group, self.vars[var], options, cols, state, **radio_style)
         # 序号设置
-        h_frame = tk.Frame(self, bg="#f0f0f0")
+        h_frame = tk.Frame(main_content, bg="#f0f0f0")
         h_frame.pack(fill = "both", padx=20, pady=5)
         row_hi = tk.Frame(h_frame, bg="#f0f0f0")
         row_hi.pack(fill = "both", pady=5)
@@ -421,7 +475,7 @@ class LabelProductionFrame(tk.Frame):
         self.i_entry = self.create_entry(row_hi, "I-型号名:", tk.StringVar(value=self.calculate_i_value()), 8, "disabled")
 
         # 导出打印记录按钮
-        export_frame = tk.LabelFrame(self, text="打印记录导出", **label_style)
+        export_frame = tk.LabelFrame(main_content, text="打印记录导出", **label_style)
         export_frame.pack(fill = "both", padx=20, pady=5)
         tk.Label(export_frame, text="范围:", bg="#f0f0f0").pack(side="left", padx=5)
         self.create_combobox(export_frame, "", self.vars["EXPORT_START_YEAR"],
@@ -448,21 +502,28 @@ class LabelProductionFrame(tk.Frame):
                   bg="#9b59b6", fg="white", font=("微软雅黑",12,"bold"), padx=20).pack(side="left", padx=(100,20))
         # 结果序列号与任务按钮
         bottom = tk.Frame(self, bg="#2c3e50", pady=10)
-        bottom.pack(fill = "both", side="top")
+        bottom.pack(fill="both")
+        bottom.grid_columnconfigure(0, weight=0)
+        bottom.grid_columnconfigure(1, weight=1)
+        bottom.grid_columnconfigure(2, weight=0)
+        bottom.grid_columnconfigure(3, weight=0)
+        
         tk.Label(bottom, text="示例代码", fg="white", bg="#34495e",
-                 font=("微软雅黑", 12, "bold")).pack(side="left", padx=15)
-        self.result_entry = tk.Entry(bottom, font=("Consolas", 15, "bold"), width=38, justify="center",state="readonly",
-                                  readonlybackground="#2c3e50", fg="#2ecc71", bd=1, highlightbackground="white",highlightthickness=2)
-        self.result_entry.pack(side="left", pady=5)
+                 font=("微软雅黑", 12, "bold")).grid(row=0, column=0, padx=15, sticky="w")
+        
+        self.result_entry = tk.Entry(bottom, font=("Consolas", 15, "bold"), justify="center", state="readonly",
+                                  readonlybackground="#2c3e50", fg="#2ecc71", bd=1, highlightbackground="white", highlightthickness=2)
+        self.result_entry.grid(row=0, column=1, padx=10, sticky="we")
 
         self.button_check = tk.Button(bottom, text="检测重复并生成任务", command=self.check_and_prepare,
-                  bg="#f39c12", fg="white", font=("微软雅黑", 12, "bold"), padx=30, pady=10,
+                  bg="#f39c12", fg="white", font=("微软雅黑", 12, "bold"), padx=20, pady=10,
                   bd=0, cursor="hand2")
-        self.button_check.pack(side="left", padx=10)
+        self.button_check.grid(row=0, column=2, padx=10)
+        
         self.button_print = tk.Button(bottom, text="执行Bartender打印", command=self.do_button_print,
-                                   state="disabled", bg="#7f8c8d", fg="white", font=("微软雅黑", 12, "bold"), padx=30,
+                                   state="disabled", bg="#7f8c8d", fg="white", font=("微软雅黑", 12, "bold"), padx=20,
                                    pady=10, bd=0, cursor="hand2")
-        self.button_print.pack(side="left", padx=10)
+        self.button_print.grid(row=0, column=3, padx=10)
         tk.Label(self, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#f0f0f0").pack(side="bottom", pady=5)
     # 快捷创建输入框
     def create_entry(self, container, label, var, width, state):
@@ -713,32 +774,51 @@ class LabelScanFrame(tk.Frame):
             "font": ("微软雅黑", 10, "bold")
         }
 
-        navi_bar = tk.Frame(self, bg="#27ae60", height=15)
+        navi_bar = tk.Frame(self, bg="#27ae60")
         navi_bar.pack(fill="both")
+        navi_bar.grid_columnconfigure(0, weight=1)
+        navi_bar.grid_columnconfigure(1, weight=1)
+        
         tk.Label(navi_bar, text="标签扫描入库", fg="white", bg="#27ae60",
-                 font=("微软雅黑", 12, "bold")).pack(side="left", padx=25)
+                 font=("微软雅黑", 12, "bold")).grid(row=0, column=0, padx=20, sticky="w")
         tk.Button(navi_bar, text="返回主菜单", command=lambda: self.controller.show_frame("MainMenu"),
-                  bg="#2ecc71", fg="white", bd=0, padx=25, pady=15,
-                  font=("微软雅黑", 12, "bold")).pack(side="right", padx=25)
-        tk.Label(self, text="精确长度扫描(38位)", font=("微软雅黑", 15, "bold")).pack(pady=15)
-        self.entry = tk.Entry(self, font=("Consolas", 15), width=40, bg="#FAFAFA")
-        self.entry.pack(pady=10)
+                  bg="#2ecc71", fg="white", bd=0, padx=20, pady=8,
+                  font=("微软雅黑", 12, "bold")).grid(row=0, column=1, padx=20, sticky="e")
+        
+        # 主内容区
+        main_content = tk.Frame(self, bg="#f0f0f0")
+        main_content.pack(fill="both", expand=True, padx=20, pady=15)
+        main_content.grid_columnconfigure(0, weight=1)
+        main_content.grid_rowconfigure(0, weight=0)
+        main_content.grid_rowconfigure(1, weight=0)
+        main_content.grid_rowconfigure(2, weight=0)
+        main_content.grid_rowconfigure(3, weight=2)
+        main_content.grid_rowconfigure(4, weight=1)
+        main_content.grid_rowconfigure(5, weight=1)
+        
+        tk.Label(main_content, text="精确长度扫描(38位)", font=("微软雅黑", 14, "bold"), bg="#f0f0f0").grid(row=0, column=0, pady=10)
+        
+        self.entry = tk.Entry(main_content, font=("Consolas", 14), bg="#FAFAFA")
+        self.entry.grid(row=1, column=0, pady=10, padx=20, sticky="we")
         # 扫描最后有一个回车键，调用扫描入库方法
-        self.entry.bind('<Return>', self.process_scan)
 
-        self.status_label = tk.Label(self, text="● 等待初始化", font=("微软雅黑", 14, "bold"), fg="orange")
-        self.status_label.pack(pady=5)
+        self.status_label = tk.Label(main_content, text="● 等待初始化", font=("微软雅黑", 14, "bold"), fg="orange", bg="#f0f0f0")
+        self.status_label.grid(row=2, column=0, pady=5)
 
-        history_frame = tk.LabelFrame(self, text="最近成功记录", padx=10, pady=10, bg="#f0f0f0")
-        history_frame.pack(fill = "both", padx=40, pady=10)
-        self.history_listbox = tk.Listbox(history_frame, font=("Consolas", 12), height=10)
-        self.history_listbox.pack(fill = "both")
+        history_frame = tk.LabelFrame(main_content, text="最近成功记录", padx=10, pady=10, bg="#f0f0f0")
+        history_frame.grid(row=3, column=0, padx=20, pady=10, sticky="nsew")
+        history_frame.grid_columnconfigure(0, weight=1)
+        history_frame.grid_rowconfigure(0, weight=1)
+        self.history_listbox = tk.Listbox(history_frame, font=("Consolas", 12))
+        self.history_listbox.grid(row=0, column=0, sticky="nsew")
 
         # 导出扫描录入记录按钮
-        export_time_frame = tk.LabelFrame(self, text="扫描入库记录导出", **label_style)
-        export_time_frame.pack(fill = "both", padx=20, pady=5)
+        export_time_frame = tk.LabelFrame(main_content, text="扫描入库记录导出", **label_style)
+        export_time_frame.grid(row=4, column=0, padx=20, pady=10, sticky="nsew")
+        export_time_frame.grid_columnconfigure(0, weight=1)
+        
         time_row = tk.Frame(export_time_frame, bg="#f0f0f0")
-        time_row.pack(side="top", fill = "both", pady=5)
+        time_row.pack(side="top", fill="x", pady=5)
         tk.Label(time_row, text="范围:", bg="#f0f0f0").pack(side="left", padx=5)
         self.create_combobox(time_row, "", self.vars["EXPORT_START_YEAR"],
                              [str(date).zfill(4) for date in range(2000, 2100)], 4)
@@ -761,39 +841,57 @@ class LabelScanFrame(tk.Frame):
         tk.Label(time_row, text="日", bg="#f0f0f0").pack(side="left", padx=5)
 
         export_button_frame = tk.Frame(export_time_frame, bg="#f0f0f0")
-        export_button_frame.pack(side="top", pady=10)
-        tk.Button(export_button_frame, text="导出录入记录", command=lambda: self.export_record_csv(
+        export_button_frame.pack(side="top", pady=10, fill="both")
+        export_button_frame.grid_columnconfigure(0, weight=1)
+        export_button_frame.grid_columnconfigure(1, weight=1)
+        export_button_frame.grid_columnconfigure(2, weight=1)
+        
+        btn1 = tk.Button(export_button_frame, text="导出录入记录", command=lambda: self.export_record_csv(
             "扫描录入记录","valid_serials", "扫描序列号", "录入状态"),
-                  bg="red", fg="white", font=("微软雅黑", 12, "bold"), padx=10).pack(side="left", padx=20)
-        tk.Button(export_button_frame, text="导出重复记录", command=lambda: self.export_record_csv(
+                  bg="red", fg="white", font=("微软雅黑", 10, "bold"), padx=5)
+        btn1.grid(row=0, column=0, padx=5, sticky="ew")
+        
+        btn2 = tk.Button(export_button_frame, text="导出重复记录", command=lambda: self.export_record_csv(
             "重复废弃记录", "waste_serials", "报错序列号", "报错原因"),
-                  bg="orange", fg="white", font=("微软雅黑", 12, "bold"), padx=10).pack(side="left", padx=20)
-        tk.Button(export_button_frame, text="导出解锁记录", command=lambda: self.export_record_csv(
+                  bg="orange", fg="white", font=("微软雅黑", 10, "bold"), padx=5)
+        btn2.grid(row=0, column=1, padx=5, sticky="ew")
+        
+        btn3 = tk.Button(export_button_frame, text="导出解锁记录", command=lambda: self.export_record_csv(
             "解锁记录", "unlock_logs", "触发序列号", "解锁人"),
-                  bg="blue", fg="white", font=("微软雅黑", 12, "bold"), padx=10).pack(side="left", padx=20)
+                  bg="blue", fg="white", font=("微软雅黑", 10, "bold"), padx=5)
+        btn3.grid(row=0, column=2, padx=5, sticky="ew")
 
-        compare_frame = tk.LabelFrame(self, text="入库与检测记录比对", **label_style)
-        compare_frame.pack(fill = "both", padx=20, pady=5)
+        compare_frame = tk.LabelFrame(main_content, text="入库与检测记录比对", **label_style)
+        compare_frame.grid(row=5, column=0, padx=20, pady=10, sticky="nsew")
+        compare_frame.grid_columnconfigure(0, weight=1)
+        
         scan_row = tk.Frame(compare_frame, bg="#f0f0f0")
-        scan_row.pack(side="top", fill="both", pady=5)
+        scan_row.pack(side="top", fill="x", pady=5)
         tk.Label(scan_row, text="扫描CSV路径:", bg="#f0f0f0", font=("微软雅黑", 10)).pack(side="left", padx=5)
         self.scan_csv_var = tk.StringVar()
-        tk.Entry(scan_row, textvariable=self.scan_csv_var, width=60, font=("Arial", 10)).pack(side="left", padx=5)
+        entry1 = tk.Entry(scan_row, textvariable=self.scan_csv_var, font=("Arial", 10))
+        entry1.pack(side="left", padx=5, fill="x", expand=True)
         tk.Button(scan_row, text=" 浏览... ", command=lambda: self.pick_csv_file(self.scan_csv_var),
                   padx=5).pack(side="left", padx=5)
         check_row = tk.Frame(compare_frame, bg="#f0f0f0")
-        check_row.pack(side="top", fill="both", pady=5)
+        check_row.pack(side="top", fill="x", pady=5)
         tk.Label(check_row, text="检测CSV路径:", bg="#f0f0f0", font=("微软雅黑", 10)).pack(side="left", padx=5)
         self.check_csv_var = tk.StringVar()
-        tk.Entry(check_row, textvariable=self.check_csv_var, width=60, font=("Arial", 10)).pack(side="left", padx=5)
+        entry2 = tk.Entry(check_row, textvariable=self.check_csv_var, font=("Arial", 10))
+        entry2.pack(side="left", padx=5, fill="x", expand=True)
         tk.Button(check_row, text=" 浏览... ", command=lambda: self.pick_csv_file(self.check_csv_var),
                   padx=5).pack(side="left", padx=5)
         compare_button_frame = tk.Frame(compare_frame, bg="#f0f0f0")
-        compare_button_frame.pack(side="top", pady=10)
-        tk.Button(compare_button_frame, text="比对并生成结果文件", command=self.compare_records,
-                  bg="#27ae60", fg="white", font=("微软雅黑", 12, "bold"), padx=10).pack(side="left", padx=20)
-
-        tk.Label(self, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#f0f0f0").pack(side="bottom", pady=5)
+        compare_button_frame.pack(side="top", pady=10, fill="both")
+        compare_button_frame.grid_columnconfigure(0, weight=1)
+        btn_compare = tk.Button(compare_button_frame, text="比对并生成结果文件", command=self.compare_records,
+                  bg="#27ae60", fg="white", font=("微软雅黑", 10, "bold"), padx=5)
+        btn_compare.grid(row=0, column=0, padx=10, sticky="ew")
+        
+        # 页脚
+        footer_frame = tk.Frame(self, bg="#f0f0f0")
+        footer_frame.pack(fill="both", side="bottom")
+        tk.Label(footer_frame, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#f0f0f0").pack(pady=5)
 
     def pick_csv_file(self, var):
         path = filedialog.askopenfilename(filetypes=[("CSV Files", "*.csv")])
