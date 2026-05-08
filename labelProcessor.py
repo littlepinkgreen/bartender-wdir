@@ -10,6 +10,7 @@ import csv
 import pygetwindow as gw
 import pyautogui
 from collections import deque
+import winsound
 
 # 使用期限配置
 EXPIRATION_FILE = "expiration.dat"  # 存储期限日期的文件（加密格式）
@@ -948,6 +949,7 @@ class LabelScanFrame(tk.Frame):
         self.is_locked = True
         self.entry.config(state='disabled', bg="#FFEBEE")
         self.status_label.config(text=f"锁定：{serial}", fg="red")
+        winsound.Beep(800, 1000)
         messagebox.showwarning("重复拦截", message, parent=self)
         self.show_unlock_dialog(serial)
     def show_unlock_dialog(self, serial):
