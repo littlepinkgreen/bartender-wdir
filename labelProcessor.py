@@ -806,10 +806,21 @@ class LabelScanFrame(tk.Frame):
         
         tk.Label(main_content, text="精确长度扫描(38位)", font=("微软雅黑", 12, "bold"), bg="#f0f0f0").grid(row=0, column=0, pady=10)
         
-        self.entry = tk.Entry(main_content, font=("Consolas", 12), bg="#FAFAFA")
-        self.entry.grid(row=1, column=0, pady=10, padx=20, sticky="we")
+        # 输入框和复位按钮容器
+        entry_frame = tk.Frame(main_content, bg="#f0f0f0")
+        entry_frame.grid(row=1, column=0, pady=10, padx=20, sticky="we")
+        entry_frame.grid_columnconfigure(0, weight=1)
+        
+        self.entry = tk.Entry(entry_frame, font=("Consolas", 12), bg="#FAFAFA")
+        self.entry.grid(row=0, column=0, sticky="we")
         # 扫描最后有一个回车键，调用扫描入库方法
         self.entry.bind('<Return>', self.process_scan)
+        
+        # 复位按钮
+        self.reset_btn = tk.Button(entry_frame, text="复位", command=self.reset_entry,
+                                   bg="#95a5a6", fg="white", font=("微软雅黑", 10, "bold"), 
+                                   padx=15, pady=2)
+        self.reset_btn.grid(row=0, column=1, padx=10)
 
         self.status_label = tk.Label(main_content, text="● 等待初始化", font=("微软雅黑", 12, "bold"), fg="orange", bg="#f0f0f0")
         self.status_label.grid(row=2, column=0, pady=5)
@@ -901,6 +912,11 @@ class LabelScanFrame(tk.Frame):
         footer_frame = tk.Frame(self, bg="#f0f0f0")
         footer_frame.pack(fill="both", side="bottom")
         tk.Label(footer_frame, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#f0f0f0").pack(pady=5)
+
+    def reset_entry(self):
+        """复位输入框，清空内容并聚焦"""
+        self.entry.delete(0, tk.END)
+        self.entry.focus_set()
 
     def pick_csv_file(self, var):
         path = filedialog.askopenfilename(filetypes=[("CSV Files", "*.csv")])
