@@ -825,12 +825,30 @@ class LabelScanFrame(tk.Frame):
         self.status_label = tk.Label(main_content, text="● 等待初始化", font=("微软雅黑", 12, "bold"), fg="orange", bg="#f0f0f0")
         self.status_label.grid(row=2, column=0, pady=5)
 
-        history_frame = tk.LabelFrame(main_content, text="最近成功记录", padx=10, pady=10, bg="#f0f0f0")
-        history_frame.grid(row=3, column=0, padx=20, pady=10, sticky="nsew")
+        # 最近成功记录和今日数量容器
+        history_container = tk.Frame(main_content, bg="#f0f0f0")
+        history_container.grid(row=3, column=0, padx=20, pady=10, sticky="nsew")
+        history_container.grid_columnconfigure(0, weight=2)
+        history_container.grid_columnconfigure(1, weight=1)
+        history_container.grid_rowconfigure(0, weight=1)
+        
+        # 最近成功记录
+        history_frame = tk.LabelFrame(history_container, text="最近成功记录", padx=10, pady=10, bg="#f0f0f0")
+        history_frame.grid(row=0, column=0, padx=10, sticky="nsew")
         history_frame.grid_columnconfigure(0, weight=1)
         history_frame.grid_rowconfigure(0, weight=1)
         self.history_listbox = tk.Listbox(history_frame, font=("Consolas", 12))
         self.history_listbox.grid(row=0, column=0, sticky="nsew")
+        
+        # 今日扫描数量
+        today_count_frame = tk.LabelFrame(history_container, text="今日成功扫描", padx=10, pady=10, bg="#f0f0f0")
+        today_count_frame.grid(row=0, column=1, padx=10, sticky="nsew")
+        today_count_frame.grid_columnconfigure(0, weight=1)
+        today_count_frame.grid_rowconfigure(0, weight=1)
+        
+        self.today_count_label = tk.Label(today_count_frame, text="0", font=("Consolas", 48, "bold"), 
+                                          fg="#27ae60", bg="#f0f0f0")
+        self.today_count_label.grid(row=0, column=0, sticky="nsew")
 
         # 导出扫描录入记录按钮
         export_time_frame = tk.LabelFrame(main_content, text="扫描入库记录导出", **label_style)
@@ -1033,9 +1051,25 @@ class LabelScanFrame(tk.Frame):
                     'CREATE TABLE IF NOT EXISTS unlock_logs (serial TEXT, scan_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, notes TEXT)')
                 conn.commit()
             self.load_recent_history()
+            self.update_today_count()
             self.status_label.config(text="● 系统就绪", fg="green")
         except sqlite3.OperationalError:
             self.status_label.config(text="● 数据库异常", fg="red")
+
+    def update_today_count(self):
+        """从数据库读取今日成功扫描数量"""
+        f_db_path = self.get_db_path()
+        if not f_db_path:
+            self.today_count_label.config(text="0")
+            return
+        try:
+            today = datetime.now().strftime("%Y-%m-%d")
+            with sqlite3.connect(f_db_path) as conn:
+                cursor = conn.execute("SELECT COUNT(*) FROM valid_serials WHERE DATE(scan_time) = ?", (today,))
+                count = cursor.fetchone()[0]
+                self.today_count_label.config(text=str(count))
+        except sqlite3.OperationalError:
+            self.today_count_label.config(text="0")
 
     def process_scan(self, event= None):
         if self.is_locked:
@@ -1056,6 +1090,7 @@ class LabelScanFrame(tk.Frame):
                 conn.commit()
                 self.last_ten.appendleft(serial)
                 self.update_history_ui()
+                self.update_today_count()
                 self.status_label.config(text=f"录入成功：{serial}", fg="green")
             except sqlite3.IntegrityError:
                 conn.execute("INSERT INTO waste_serials (serial) VALUES (?)", (serial,))
