@@ -825,11 +825,12 @@ class LabelScanFrame(tk.Frame):
         self.status_label = tk.Label(main_content, text="● 等待初始化", font=("微软雅黑", 12, "bold"), fg="orange", bg="#f0f0f0")
         self.status_label.grid(row=2, column=0, pady=5)
 
-        # 最近成功记录和今日数量容器
+        # 最近成功记录、装箱数量检测、今日数量容器
         history_container = tk.Frame(main_content, bg="#f0f0f0")
         history_container.grid(row=3, column=0, padx=20, pady=10, sticky="nsew")
-        history_container.grid_columnconfigure(0, weight=2)
+        history_container.grid_columnconfigure(0, weight=1)
         history_container.grid_columnconfigure(1, weight=1)
+        history_container.grid_columnconfigure(2, weight=1)
         history_container.grid_rowconfigure(0, weight=1)
         
         # 最近成功记录
@@ -840,13 +841,55 @@ class LabelScanFrame(tk.Frame):
         self.history_listbox = tk.Listbox(history_frame, font=("Consolas", 12))
         self.history_listbox.grid(row=0, column=0, sticky="nsew")
         
+        # 装箱数量检测
+        box_count_frame = tk.LabelFrame(history_container, text="装箱数量检测", padx=10, pady=10, bg="#f0f0f0")
+        box_count_frame.grid(row=0, column=1, padx=10, sticky="nsew")
+        box_count_frame.grid_columnconfigure(0, weight=1)
+        box_count_frame.grid_rowconfigure(0, weight=1)
+        box_count_frame.grid_rowconfigure(1, weight=1)
+        box_count_frame.grid_rowconfigure(2, weight=1)
+        
+        # 产品类型显示
+        self.box_product_type_label = tk.Label(box_count_frame, text="当前产品类型：-", 
+                                               font=("微软雅黑", 10), bg="#f0f0f0", fg="#555")
+        self.box_product_type_label.grid(row=0, column=0, pady=5)
+        
+        # 装箱数量显示
+        self.box_count_label = tk.Label(box_count_frame, text="0", font=("Consolas", 56, "bold"),
+                                        fg="#3498db", bg="#f0f0f0")
+        self.box_count_label.grid(row=1, column=0, sticky="nsew", pady=10)
+        
+        # 清零按钮
+        self.box_clear_btn = tk.Button(box_count_frame, text="清零", command=self.clear_box_count,
+                                        bg="#e74c3c", fg="white", font=("微软雅黑", 10, "bold"),
+                                        padx=10, pady=2)
+        self.box_clear_btn.grid(row=1, column=1, sticky="ne", padx=5, pady=5)
+        
+        # 每箱数量设定
+        setting_frame = tk.Frame(box_count_frame, bg="#f0f0f0")
+        setting_frame.grid(row=2, column=0, columnspan=2, pady=5)
+        
+        tk.Label(setting_frame, text="每箱数量设定：", font=("微软雅黑", 10), bg="#f0f0f0").pack(side="left", padx=5)
+        self.box_limit_entry = tk.Entry(setting_frame, font=("Consolas", 10), width=8, justify="center")
+        self.box_limit_entry.pack(side="left", padx=5)
+        self.box_limit_entry.insert(0, "100")
+        self.box_lock_btn = tk.Button(setting_frame, text="锁定", command=self.toggle_box_lock,
+                                       bg="#f39c12", fg="white", font=("微软雅黑", 10, "bold"),
+                                       padx=10, pady=2)
+        self.box_lock_btn.pack(side="left", padx=5)
+        
+        # 初始化装箱相关状态变量
+        self.box_current_count = 0
+        self.box_limit = 100
+        self.is_box_locked = False
+        
         # 今日扫描数量
         today_count_frame = tk.LabelFrame(history_container, text="今日成功扫描", padx=10, pady=10, bg="#f0f0f0")
-        today_count_frame.grid(row=0, column=1, padx=10, sticky="nsew")
+        today_count_frame.grid(row=0, column=2, padx=10, sticky="nsew")
         today_count_frame.grid_columnconfigure(0, weight=1)
         today_count_frame.grid_rowconfigure(0, weight=1)
         
-        self.today_count_label = tk.Label(today_count_frame, text="0", font=("Consolas", 48, "bold"), 
+        self.today_count_label = tk.Label(today_count_frame, text="0", font=("Consolas", 56, "bold"), 
                                           fg="#27ae60", bg="#f0f0f0")
         self.today_count_label.grid(row=0, column=0, sticky="nsew")
 
@@ -1071,6 +1114,44 @@ class LabelScanFrame(tk.Frame):
         except sqlite3.OperationalError:
             self.today_count_label.config(text="0")
 
+    def toggle_box_lock(self):
+        """切换每箱数量输入框的锁定状态"""
+        if self.is_box_locked:
+            self.box_limit_entry.config(state="normal")
+            self.box_lock_btn.config(text="锁定", bg="#f39c12")
+            self.is_box_locked = False
+        else:
+            try:
+                self.box_limit = int(self.box_limit_entry.get())
+                if self.box_limit <= 0:
+                    self.box_limit = 1
+                    self.box_limit_entry.delete(0, tk.END)
+                    self.box_limit_entry.insert(0, "1")
+            except ValueError:
+                self.box_limit = 100
+                self.box_limit_entry.delete(0, tk.END)
+                self.box_limit_entry.insert(0, "100")
+            self.box_limit_entry.config(state="disabled")
+            self.box_lock_btn.config(text="解锁", bg="#27ae60")
+            self.is_box_locked = True
+
+    def clear_box_count(self):
+        """清零装箱数量（需确认）"""
+        if messagebox.askyesno("确认清零", "确定要将装箱数量清零吗？", parent=self):
+            self.box_current_count = 0
+            self.box_count_label.config(text="0")
+
+    def update_box_count(self, serial):
+        """更新装箱数量和产品类型"""
+        if len(serial) >= 38:
+            product_type = serial[20:26]
+            self.box_product_type_label.config(text=f"当前产品类型：{product_type}")
+        
+        self.box_current_count += 1
+        if self.box_limit > 0 and self.box_current_count > self.box_limit:
+            self.box_current_count = 1
+        self.box_count_label.config(text=str(self.box_current_count))
+
     def process_scan(self, event= None):
         if self.is_locked:
             return
@@ -1091,6 +1172,7 @@ class LabelScanFrame(tk.Frame):
                 self.last_ten.appendleft(serial)
                 self.update_history_ui()
                 self.update_today_count()
+                self.update_box_count(serial)
                 self.status_label.config(text=f"录入成功：{serial}", fg="green")
             except sqlite3.IntegrityError:
                 conn.execute("INSERT INTO waste_serials (serial) VALUES (?)", (serial,))
