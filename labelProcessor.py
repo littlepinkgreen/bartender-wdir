@@ -1016,9 +1016,6 @@ class LabelScanFrame(tk.Frame):
                         for col_idx in [4, 5, 6, 7]:
                             if col_idx < len(row) and row[col_idx].strip():
                                 check_serials.add(row[col_idx].strip())
-            if len(check_serials) < len(scan_serials):
-                messagebox.showerror("错误", "检测合格品条目少于扫描入库条目，请重新检查并加载文件")
-                return
             only_in_scan = scan_serials - check_serials
             is_passed = len(only_in_scan) == 0
             self.show_result_dialog(is_passed)
