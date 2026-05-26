@@ -23,7 +23,7 @@ def xor_encrypt(data, key):
 
 def load_expiration_date():
     """从加密文件加载期限日期，不存在则返回默认日期"""
-    default_date = datetime(2026, 5, 31)
+    default_date = datetime(2026, 6, 30)
     if os.path.exists(EXPIRATION_FILE):
         try:
             with open(EXPIRATION_FILE, "rb") as f:
@@ -83,7 +83,7 @@ class IntegratedApp(tk.Tk):
     def __init__(self):
         super().__init__()
         #窗口标题和大小设置
-        self.title("标签集成管理系统 v2.0")
+        self.title("标签集成管理系统 v4.0")
         self.geometry("1400x1024")
         self.admin_password = "kw710825"
         #设置文件加载
@@ -1005,12 +1005,21 @@ class LabelScanFrame(tk.Frame):
             return
         try:
             scan_serials = set()
+            abnormal_serials = []  # 存储非"正常入库"状态的序列号
             with open(scan_path, 'r', encoding='utf-8-sig') as f:
                 reader = csv.reader(f)
                 next(reader, None)
                 for row in reader:
                     if row:
-                        scan_serials.add(row[0].strip())
+                        serial = row[0].strip()
+                        if len(row) > 2:
+                            status = row[2].strip()
+                            if status == "正常入库":
+                                scan_serials.add(serial)
+                            else:
+                                abnormal_serials.append((serial, status))
+                        else:
+                            scan_serials.add(serial)
             check_serials = set()
             with open(check_path, 'r', encoding='utf-8-sig') as f:
                 reader = csv.reader(f)
@@ -1048,6 +1057,13 @@ class LabelScanFrame(tk.Frame):
                     for s in sorted(only_in_scan):
                         writer.writerow([s])
                     writer.writerow(["本次比对结果：不合格"])
+                # 添加非"正常入库"状态的序列号说明
+                if abnormal_serials:
+                    writer.writerow([])
+                    writer.writerow([f"注：扫描文件中有{len(abnormal_serials)}条非\"正常入库\"状态的序列号未参与比对："])
+                    writer.writerow(["序列号", "状态"])
+                    for serial, status in sorted(abnormal_serials):
+                        writer.writerow([serial, status])
         except Exception as e:
             messagebox.showerror("错误", f"比对失败：{str(e)}")
 
