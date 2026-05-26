@@ -96,7 +96,7 @@ class IntegratedApp(tk.Tk):
         self.container.grid_columnconfigure(0, weight=1)
         self.frames = {}
         #迭代功能类
-        for F in (MainMenu, SettingsFrame , LabelProductionFrame, LabelScanFrame):
+        for F in (MainMenu, SettingsFrame , LabelProductionFrame, LabelScanFrame, DbSearchFrame):
             frame = F(parent=self.container, controller=self)
             self.frames[F.__name__] = frame
             frame.grid(row=0, column=0, sticky="nsew")
@@ -192,18 +192,22 @@ class MainMenu(tk.Frame):
                   command=lambda: self.safe_launch("LabelScanFrame"), state="normal")
         self.btn_scan.grid(row=3, column=0, pady=10, padx=20, sticky="ew")
         
+        self.btn_db_search = tk.Button(self, text="数据库检索", bg="#e67e22", fg="white", **button_opt,
+                  command=lambda: self.controller.show_frame("DbSearchFrame"), state="normal")
+        self.btn_db_search.grid(row=4, column=0, pady=10, padx=20, sticky="ew")
+        
         self.btn_settings = tk.Button(self, text="基本设置", bg="#95a5a6", fg="white", **button_opt,
                   command=lambda: self.controller.show_frame("SettingsFrame"), state="normal")
-        self.btn_settings.grid(row=4, column=0, pady=10, padx=20, sticky="ew")
+        self.btn_settings.grid(row=5, column=0, pady=10, padx=20, sticky="ew")
         
         # 退出系统按钮
         btn_quit = tk.Button(self, text="退出系统", bg="#e74c3c", fg="white", **button_opt,
                   command=controller.quit, state="normal")
-        btn_quit.grid(row=5, column=0, pady=10, padx=20, sticky="ew")
+        btn_quit.grid(row=6, column=0, pady=10, padx=20, sticky="ew")
         
         # 出品方标签
         footer_label = tk.Label(self, text="出品方：上海锎文电子科技有限公司", font=("微软雅黑", 8), fg="#A9A9A9", bg="#2c3e50")
-        footer_label.grid(row=6, column=0, pady=5)
+        footer_label.grid(row=7, column=0, pady=5)
         # 按钮创建后再调用更新方法，确保按钮已存在
         self.update_expiration_label()
         self.expiration_label.bind("<Button-1>", self.on_expiration_click)
@@ -1256,6 +1260,291 @@ class LabelScanFrame(tk.Frame):
                     writer.writerow(row)
                     count += 1
         messagebox.showinfo("导出成功", f"范围{start_date}至{end_date}的{filename_prefix}导出完成。\n共{count}条记录。")
+
+
+# ==========================================
+# 模块五：数据库检索
+# ==========================================
+class DbSearchFrame(tk.Frame):
+    def __init__(self, parent, controller):
+        super().__init__(parent)
+        self.controller = controller
+        
+        # 导航栏 - 改为橘红色风格
+        navi_bar = tk.Frame(self, bg="#e67e22")
+        navi_bar.pack(fill="both")
+        navi_bar.grid_columnconfigure(0, weight=1)
+        navi_bar.grid_columnconfigure(1, weight=0)
+        
+        tk.Label(navi_bar, text="数据库检索", fg="white", bg="#e67e22",
+                 font=("微软雅黑", 14, "bold")).grid(row=0, column=0, padx=20, sticky="w")
+        tk.Button(navi_bar, text="返回主菜单", command=lambda: self.controller.show_frame("MainMenu"),
+                  bg="#d35400", fg="white", bd=0, padx=20, pady=8,
+                  font=("微软雅黑", 12, "bold")).grid(row=0, column=1, padx=20, sticky="e")
+        
+        # 主内容区 - 增加top间距避免与导航栏重叠
+        main_content = tk.Frame(self, bg="#f0f0f0")
+        main_content.pack(fill="both", expand=True, padx=20, pady=(60, 20))
+        main_content.grid_columnconfigure(0, weight=1)
+        
+        # 序列号输入区
+        search_frame = tk.LabelFrame(main_content, text="序列号检索", padx=15, pady=15, bg="#f0f0f0")
+        search_frame.grid(row=0, column=0, pady=(10, 20), sticky="nsew")
+        search_frame.grid_columnconfigure(0, weight=1)
+        
+        self.serial_entry = tk.Entry(search_frame, font=("Consolas", 14), bg="#FAFAFA")
+        self.serial_entry.grid(row=0, column=0, pady=10, sticky="ew")
+        self.serial_entry.bind('<Return>', self.search_record)
+        
+        search_btn = tk.Button(search_frame, text="检索记录", command=self.search_record,
+                                bg="#e67e22", fg="white", font=("微软雅黑", 12, "bold"),
+                                padx=30, pady=5)
+        search_btn.grid(row=1, column=0, pady=10)
+        
+        # 检索结果显示区
+        result_frame = tk.LabelFrame(main_content, text="检索结果", padx=15, pady=15, bg="#f0f0f0")
+        result_frame.grid(row=1, column=0, pady=(0, 10), sticky="nsew")
+        
+        # 创建结果行
+        self.create_result_row(result_frame, "是否在打印记录内：", 0)
+        self.create_result_row(result_frame, "是否在扫描记录内：", 1)
+        self.create_result_row(result_frame, "打印录入时间：", 2)
+        self.create_result_row(result_frame, "扫描录入时间：", 3)
+        self.create_result_row(result_frame, "打印备注：", 4)
+        self.create_result_row(result_frame, "扫描备注：", 5)
+        
+        # 备注编辑按钮区
+        button_frame = tk.Frame(result_frame, bg="#f0f0f0")
+        button_frame.grid(row=6, column=0, columnspan=2, pady=10)
+        
+        self.edit_notes_btn = tk.Button(button_frame, text="修改备注", command=self.edit_notes,
+                                         bg="#f39c12", fg="white", font=("微软雅黑", 10, "bold"),
+                                         padx=20, pady=5, state="disabled")
+        self.edit_notes_btn.pack(side="left", padx=10)
+        
+        self.save_notes_btn = tk.Button(button_frame, text="保存", command=self.save_notes,
+                                        bg="#27ae60", fg="white", font=("微软雅黑", 10, "bold"),
+                                        padx=20, pady=5, state="disabled")
+        self.save_notes_btn.pack(side="left", padx=10)
+        
+        # 保存当前检索到的序列号和来源信息
+        self.current_serial = None
+        self.current_print_found = False
+        self.current_scan_found = False
+    
+    def create_result_row(self, parent, label_text, row):
+        """创建结果行：标签 + 只读输入框"""
+        label = tk.Label(parent, text=label_text, font=("微软雅黑", 10), bg="#f0f0f0", width=18, anchor="e")
+        label.grid(row=row, column=0, pady=5, sticky="w")
+        
+        entry = tk.Entry(parent, font=("微软雅黑", 10), bg="#FAFAFA", state="readonly", readonlybackground="#FAFAFA")
+        entry.grid(row=row, column=1, pady=5, padx=10, sticky="ew")
+        parent.grid_columnconfigure(1, weight=1)
+        
+        # 根据标签文本保存entry引用
+        if "打印记录" in label_text:
+            self.print_record_entry = entry
+        elif "扫描记录" in label_text:
+            self.scan_record_entry = entry
+        elif "打印录入时间" in label_text:
+            self.print_time_entry = entry
+        elif "扫描录入时间" in label_text:
+            self.scan_time_entry = entry
+        elif "打印备注" in label_text:
+            self.print_notes_entry = entry
+        elif "扫描备注" in label_text:
+            self.scan_notes_entry = entry
+    
+    def get_print_db_path(self):
+        """获取打印数据库路径"""
+        db_dir = self.controller.config_data.get("db_dir")
+        if db_dir:
+            return os.path.join(db_dir, PRINT_RECORD_NAME)
+        return None
+    
+    def get_scan_db_path(self):
+        """获取扫描数据库路径"""
+        db_dir = self.controller.config_data.get("db_dir")
+        if db_dir:
+            return os.path.join(db_dir, FACTORY_DATA_NAME)
+        return None
+    
+    def search_record(self, event=None):
+        """检索序列号记录"""
+        serial = self.serial_entry.get().strip()
+        if not serial:
+            messagebox.showwarning("提示", "请输入序列号")
+            return
+        
+        # 清空结果
+        self.clear_results()
+        
+        # 去除空格后的序列号用于匹配
+        serial_no_space = serial.replace(" ", "")
+        
+        # 重置状态
+        self.current_serial = serial_no_space
+        self.current_print_found = False
+        self.current_scan_found = False
+        
+        # 查询打印记录
+        print_db_path = self.get_print_db_path()
+        if print_db_path and os.path.exists(print_db_path):
+            try:
+                with sqlite3.connect(print_db_path) as conn:
+                    # 先尝试精确匹配
+                    cursor = conn.execute("SELECT dump_time, notes FROM printed_serials WHERE serial = ?", (serial,))
+                    row = cursor.fetchone()
+                    # 再尝试去除空格后匹配
+                    if not row:
+                        cursor = conn.execute("SELECT dump_time, notes FROM printed_serials WHERE REPLACE(serial, ' ', '') = ?", (serial_no_space,))
+                        row = cursor.fetchone()
+                    if row:
+                        self.print_record_entry.config(state="normal")
+                        self.print_record_entry.insert(0, "是")
+                        self.print_record_entry.config(state="readonly")
+                        self.print_time_entry.config(state="normal")
+                        self.print_time_entry.insert(0, str(row[0]) if row[0] else "")
+                        self.print_time_entry.config(state="readonly")
+                        self.print_notes_entry.config(state="normal")
+                        self.print_notes_entry.insert(0, row[1] if row[1] else "")
+                        self.print_notes_entry.config(state="readonly")
+                        self.current_print_found = True
+                    else:
+                        self.print_record_entry.config(state="normal")
+                        self.print_record_entry.insert(0, "否")
+                        self.print_record_entry.config(state="readonly")
+            except sqlite3.OperationalError:
+                self.print_record_entry.config(state="normal")
+                self.print_record_entry.insert(0, "否")
+                self.print_record_entry.config(state="readonly")
+        
+        # 查询扫描记录
+        scan_db_path = self.get_scan_db_path()
+        if scan_db_path and os.path.exists(scan_db_path):
+            try:
+                with sqlite3.connect(scan_db_path) as conn:
+                    # 先查valid_serials
+                    cursor = conn.execute("SELECT scan_time, notes FROM valid_serials WHERE serial = ?", (serial,))
+                    row = cursor.fetchone()
+                    if not row:
+                        cursor = conn.execute("SELECT scan_time, notes FROM valid_serials WHERE REPLACE(serial, ' ', '') = ?", (serial_no_space,))
+                        row = cursor.fetchone()
+                    
+                    if row:
+                        self.scan_record_entry.config(state="normal")
+                        self.scan_record_entry.insert(0, "是")
+                        self.scan_record_entry.config(state="readonly")
+                        self.scan_time_entry.config(state="normal")
+                        self.scan_time_entry.insert(0, str(row[0]) if row[0] else "")
+                        self.scan_time_entry.config(state="readonly")
+                        self.scan_notes_entry.config(state="normal")
+                        self.scan_notes_entry.insert(0, row[1] if row[1] else "")
+                        self.scan_notes_entry.config(state="readonly")
+                        self.current_scan_found = True
+                    else:
+                        # 查waste_serials
+                        cursor = conn.execute("SELECT scan_time, notes FROM waste_serials WHERE serial = ?", (serial,))
+                        row = cursor.fetchone()
+                        if not row:
+                            cursor = conn.execute("SELECT scan_time, notes FROM waste_serials WHERE REPLACE(serial, ' ', '') = ?", (serial_no_space,))
+                            row = cursor.fetchone()
+                        if row:
+                            self.scan_record_entry.config(state="normal")
+                            self.scan_record_entry.insert(0, "是（重复）")
+                            self.scan_record_entry.config(state="readonly")
+                            self.scan_time_entry.config(state="normal")
+                            self.scan_time_entry.insert(0, str(row[0]) if row[0] else "")
+                            self.scan_time_entry.config(state="readonly")
+                            self.scan_notes_entry.config(state="normal")
+                            self.scan_notes_entry.insert(0, row[1] if row[1] else "")
+                            self.scan_notes_entry.config(state="readonly")
+                            self.current_scan_found = True
+                        else:
+                            self.scan_record_entry.config(state="normal")
+                            self.scan_record_entry.insert(0, "否")
+                            self.scan_record_entry.config(state="readonly")
+            except sqlite3.OperationalError:
+                self.scan_record_entry.config(state="normal")
+                self.scan_record_entry.insert(0, "否")
+                self.scan_record_entry.config(state="readonly")
+        
+        # 如果找到记录，启用修改备注按钮
+        if self.current_print_found or self.current_scan_found:
+            self.edit_notes_btn.config(state="normal")
+    
+    def edit_notes(self):
+        """修改备注（需要密码验证）"""
+        pwd = simpledialog.askstring("验证", "请输入管理员密码：", show='*', parent=self)
+        if pwd is None:
+            return
+        if pwd == "asdfgh":
+            # 启用备注输入框
+            if self.current_print_found:
+                self.print_notes_entry.config(state="normal", bg="#FFFACD")
+            if self.current_scan_found:
+                self.scan_notes_entry.config(state="normal", bg="#FFFACD")
+            self.save_notes_btn.config(state="normal")
+            self.edit_notes_btn.config(state="disabled")
+            messagebox.showinfo("提示", "可以修改备注了，修改完成后点击保存。", parent=self)
+        else:
+            messagebox.showerror("错误", "密码错误", parent=self)
+    
+    def save_notes(self):
+        """保存备注到数据库"""
+        if not self.current_serial:
+            messagebox.showwarning("提示", "没有可保存的记录", parent=self)
+            return
+        
+        try:
+            # 保存打印备注
+            if self.current_print_found:
+                print_db_path = self.get_print_db_path()
+                if print_db_path and os.path.exists(print_db_path):
+                    with sqlite3.connect(print_db_path) as conn:
+                        new_notes = self.print_notes_entry.get().strip()
+                        conn.execute("UPDATE printed_serials SET notes = ? WHERE REPLACE(serial, ' ', '') = ?", 
+                                   (new_notes, self.current_serial))
+                        conn.commit()
+            
+            # 保存扫描备注
+            if self.current_scan_found:
+                scan_db_path = self.get_scan_db_path()
+                if scan_db_path and os.path.exists(scan_db_path):
+                    with sqlite3.connect(scan_db_path) as conn:
+                        new_notes = self.scan_notes_entry.get().strip()
+                        # 更新valid_serials
+                        conn.execute("UPDATE valid_serials SET notes = ? WHERE REPLACE(serial, ' ', '') = ?", 
+                                   (new_notes, self.current_serial))
+                        conn.commit()
+                        # 如果没有更新到记录，更新waste_serials
+                        if conn.execute("SELECT COUNT(*) FROM valid_serials WHERE REPLACE(serial, ' ', '') = ?", 
+                                        (self.current_serial,)).fetchone()[0] == 0:
+                            conn.execute("UPDATE waste_serials SET notes = ? WHERE REPLACE(serial, ' ', '') = ?", 
+                                       (new_notes, self.current_serial))
+                            conn.commit()
+            
+            # 恢复输入框为只读状态
+            self.print_notes_entry.config(state="readonly", bg="#FAFAFA")
+            self.scan_notes_entry.config(state="readonly", bg="#FAFAFA")
+            self.save_notes_btn.config(state="disabled")
+            self.edit_notes_btn.config(state="normal")
+            
+            messagebox.showinfo("成功", "备注已保存", parent=self)
+        except Exception as e:
+            messagebox.showerror("错误", f"保存失败：{str(e)}", parent=self)
+    
+    def clear_results(self):
+        """清空检索结果"""
+        for entry in [self.print_record_entry, self.scan_record_entry, 
+                      self.print_time_entry, self.scan_time_entry,
+                      self.print_notes_entry, self.scan_notes_entry]:
+            entry.config(state="normal", bg="#FAFAFA")
+            entry.delete(0, tk.END)
+            entry.config(state="readonly")
+        # 禁用编辑按钮
+        self.edit_notes_btn.config(state="disabled")
+        self.save_notes_btn.config(state="disabled")
 
 
 if __name__ == "__main__":
