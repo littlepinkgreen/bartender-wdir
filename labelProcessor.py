@@ -946,7 +946,7 @@ class LabelScanFrame(tk.Frame):
                   bg="blue", fg="white", font=("微软雅黑", 10, "bold"), padx=5)
         btn3.grid(row=0, column=2, padx=5, sticky="ew")
 
-        compare_frame = tk.LabelFrame(main_content, text="入库与检测记录比对", **label_style)
+        compare_frame = tk.LabelFrame(main_content, text="入库/检测/画像/激光记录比对", **label_style)
         compare_frame.grid(row=5, column=0, padx=20, pady=10, sticky="nsew")
         compare_frame.grid_columnconfigure(0, weight=1)
         
@@ -965,6 +965,22 @@ class LabelScanFrame(tk.Frame):
         entry2 = tk.Entry(check_row, textvariable=self.check_csv_var, font=("Arial", 10))
         entry2.pack(side="left", padx=5, fill="x", expand=True)
         tk.Button(check_row, text=" 浏览... ", command=lambda: self.pick_csv_file(self.check_csv_var),
+                  padx=5).pack(side="left", padx=5)
+        portrait_row = tk.Frame(compare_frame, bg="#f0f0f0")
+        portrait_row.pack(side="top", fill="x", pady=5)
+        tk.Label(portrait_row, text="画像CSV路径:", bg="#f0f0f0", font=("微软雅黑", 10)).pack(side="left", padx=5)
+        self.portrait_csv_var = tk.StringVar()
+        entry3 = tk.Entry(portrait_row, textvariable=self.portrait_csv_var, font=("Arial", 10))
+        entry3.pack(side="left", padx=5, fill="x", expand=True)
+        tk.Button(portrait_row, text=" 浏览... ", command=lambda: self.pick_csv_file(self.portrait_csv_var),
+                  padx=5).pack(side="left", padx=5)
+        laser_row = tk.Frame(compare_frame, bg="#f0f0f0")
+        laser_row.pack(side="top", fill="x", pady=5)
+        tk.Label(laser_row, text="激光CSV路径:", bg="#f0f0f0", font=("微软雅黑", 10)).pack(side="left", padx=5)
+        self.laser_csv_var = tk.StringVar()
+        entry4 = tk.Entry(laser_row, textvariable=self.laser_csv_var, font=("Arial", 10))
+        entry4.pack(side="left", padx=5, fill="x", expand=True)
+        tk.Button(laser_row, text=" 浏览... ", command=lambda: self.pick_csv_file(self.laser_csv_var),
                   padx=5).pack(side="left", padx=5)
         compare_button_frame = tk.Frame(compare_frame, bg="#f0f0f0")
         compare_button_frame.pack(side="top", pady=10, fill="both")
@@ -991,21 +1007,44 @@ class LabelScanFrame(tk.Frame):
     def compare_records(self):
         scan_path = self.scan_csv_var.get()
         check_path = self.check_csv_var.get()
+        portrait_path = self.portrait_csv_var.get()
+        laser_path = self.laser_csv_var.get()
+        
         if not scan_path:
             messagebox.showwarning("提示", "请选择扫描CSV文件！")
             return
-        if not check_path:
-            messagebox.showwarning("提示", "请选择检测CSV文件！")
+        
+        # 至少需要一个比对文件
+        if not check_path and not portrait_path and not laser_path:
+            messagebox.showwarning("提示", "请至少选择一个比对文件（检测/画像/激光）！")
             return
+        
         if not os.path.exists(scan_path):
             messagebox.showerror("错误", "扫描CSV文件不存在！")
             return
-        if not os.path.exists(check_path):
-            messagebox.showerror("错误", "检测CSV文件不存在！")
-            return
+        
+        # 验证选中的比对文件路径
+        selected_files = []
+        if check_path:
+            if not os.path.exists(check_path):
+                messagebox.showerror("错误", "检测CSV文件不存在！")
+                return
+            selected_files.append(("检测", check_path, "check"))
+        if portrait_path:
+            if not os.path.exists(portrait_path):
+                messagebox.showerror("错误", "画像CSV文件不存在！")
+                return
+            selected_files.append(("画像", portrait_path, "portrait"))
+        if laser_path:
+            if not os.path.exists(laser_path):
+                messagebox.showerror("错误", "激光CSV文件不存在！")
+                return
+            selected_files.append(("激光", laser_path, "laser"))
+        
         try:
+            # 读取扫描数据
             scan_serials = set()
-            abnormal_serials = []  # 存储非"正常入库"状态的序列号
+            abnormal_serials = []
             with open(scan_path, 'r', encoding='utf-8-sig') as f:
                 reader = csv.reader(f)
                 next(reader, None)
@@ -1020,43 +1059,85 @@ class LabelScanFrame(tk.Frame):
                                 abnormal_serials.append((serial, status))
                         else:
                             scan_serials.add(serial)
-            check_serials = set()
-            with open(check_path, 'r', encoding='utf-8-sig') as f:
-                reader = csv.reader(f)
-                next(reader, None)
-                for row in reader:
-                    if row:
-                        for col_idx in [4, 5, 6, 7]:
-                            if col_idx < len(row) and row[col_idx].strip():
-                                check_serials.add(row[col_idx].strip())
-            only_in_scan = scan_serials - check_serials
-            is_passed = len(only_in_scan) == 0
-            self.show_result_dialog(is_passed)
+            
+            # 读取各比对文件的序列号
+            compare_results = {}  # {文件名: 序列号集合}
+            for file_name, file_path, file_type in selected_files:
+                serials = set()
+                with open(file_path, 'r', encoding='utf-8-sig') as f:
+                    reader = csv.reader(f)
+                    next(reader, None)
+                    for row in reader:
+                        if row:
+                            if file_type == "check":
+                                # 检测文件：第5-8列为序列号
+                                for col_idx in [4, 5, 6, 7]:
+                                    if col_idx < len(row) and row[col_idx].strip():
+                                        serials.add(row[col_idx].strip())
+                            else:
+                                # 画像/激光文件：第二列为序列号，第三列为OK时加入
+                                if len(row) > 2 and row[2].strip().upper() == "OK":
+                                    if len(row) > 1 and row[1].strip():
+                                        serials.add(row[1].strip())
+                compare_results[file_name] = serials
+            
+            # 计算各文件的比对结果
+            all_passed = True
+            file_results = []  # [(文件名, 合格数量, 未找到数量, 未找到的序列号)]
+            for file_name, serials in compare_results.items():
+                only_in_scan = scan_serials - serials
+                file_passed = len(only_in_scan) == 0
+                if not file_passed:
+                    all_passed = False
+                file_results.append((file_name, len(serials), len(only_in_scan), only_in_scan))
+            
+            # 显示结果对话框
+            self.show_result_dialog(all_passed)
+            
+            # 保存报告
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             default_filename = f"比对结果_{timestamp}.csv"
             save_path = filedialog.asksaveasfilename(initialfile=default_filename, defaultextension=".csv",
                                                      filetypes=[("CSV Files", "*.csv")])
             if not save_path:
                 return
+            
             with open(save_path, 'w', newline='', encoding='utf-8-sig') as f:
                 writer = csv.writer(f)
                 writer.writerow(["比对结果报告"])
                 writer.writerow([f"生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"])
                 writer.writerow([f"扫描文件: {scan_path}"])
-                writer.writerow([f"检测文件: {check_path}"])
+                writer.writerow([f"参与比对的文件: {', '.join([name for name, *_ in selected_files])}"])
                 writer.writerow([])
                 writer.writerow([f"扫描入库数据共{len(scan_serials)}条"])
-                writer.writerow([f"检测合格数据共{len(check_serials)}条"])
-                if is_passed:
-                    writer.writerow(["所有扫描入库数据均在检测合格数据中找到"])
+                
+                # 写入各文件的比对结果
+                for file_name, count, missing_count, _ in file_results:
+                    writer.writerow([f"{file_name}合格数据共{count}条"])
+                
+                if all_passed:
+                    writer.writerow(["所有扫描入库数据均在参与比对的合格数据中找到"])
                     writer.writerow(["本次比对结果：合格"])
                 else:
-                    writer.writerow([f"扫描入库数据中有{len(only_in_scan)}条在检测合格数据中未找到"])
+                    # 收集所有未找到的序列号
+                    all_missing = set()
+                    missing_by_file = {}
+                    for file_name, count, missing_count, missing_serials in file_results:
+                        if missing_count > 0:
+                            all_missing.update(missing_serials)
+                            missing_by_file[file_name] = missing_serials
+                    
+                    for file_name, missing_serials in missing_by_file.items():
+                        writer.writerow([f"扫描入库数据中有{len(missing_serials)}条在{file_name}合格数据中未找到"])
+                    
                     writer.writerow([])
                     writer.writerow(["未找到的序列号:"])
-                    for s in sorted(only_in_scan):
-                        writer.writerow([s])
+                    for s in sorted(all_missing):
+                        # 标记该序列号在哪些文件中未找到
+                        not_in = [name for name, missing_serials in missing_by_file.items() if s in missing_serials]
+                        writer.writerow([s, f"未在{', '.join(not_in)}中找到"])
                     writer.writerow(["本次比对结果：不合格"])
+                
                 # 添加非"正常入库"状态的序列号说明
                 if abnormal_serials:
                     writer.writerow([])
