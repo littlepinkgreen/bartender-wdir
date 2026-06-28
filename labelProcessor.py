@@ -23,7 +23,7 @@ def xor_encrypt(data, key):
 
 def load_expiration_date():
     """从加密文件加载期限日期，不存在则返回默认日期"""
-    default_date = datetime(2026, 6, 30)
+    default_date = datetime(2026, 7, 31)
     if os.path.exists(EXPIRATION_FILE):
         try:
             with open(EXPIRATION_FILE, "rb") as f:
@@ -946,7 +946,7 @@ class LabelScanFrame(tk.Frame):
                   bg="blue", fg="white", font=("微软雅黑", 10, "bold"), padx=5)
         btn3.grid(row=0, column=2, padx=5, sticky="ew")
 
-        compare_frame = tk.LabelFrame(main_content, text="入库/检测/画像/激光记录比对", **label_style)
+        compare_frame = tk.LabelFrame(main_content, text="入库/绝缘/画像/激光记录比对", **label_style)
         compare_frame.grid(row=5, column=0, padx=20, pady=10, sticky="nsew")
         compare_frame.grid_columnconfigure(0, weight=1)
         
@@ -960,7 +960,7 @@ class LabelScanFrame(tk.Frame):
                   padx=5).pack(side="left", padx=5)
         check_row = tk.Frame(compare_frame, bg="#f0f0f0")
         check_row.pack(side="top", fill="x", pady=5)
-        tk.Label(check_row, text="检测CSV路径:", bg="#f0f0f0", font=("微软雅黑", 10)).pack(side="left", padx=5)
+        tk.Label(check_row, text="绝缘CSV路径:", bg="#f0f0f0", font=("微软雅黑", 10)).pack(side="left", padx=5)
         self.check_csv_var = tk.StringVar()
         entry2 = tk.Entry(check_row, textvariable=self.check_csv_var, font=("Arial", 10))
         entry2.pack(side="left", padx=5, fill="x", expand=True)
@@ -1016,7 +1016,7 @@ class LabelScanFrame(tk.Frame):
         
         # 至少需要一个比对文件
         if not check_path and not portrait_path and not laser_path:
-            messagebox.showwarning("提示", "请至少选择一个比对文件（检测/画像/激光）！")
+            messagebox.showwarning("提示", "请至少选择一个比对文件（绝缘/画像/激光）！")
             return
         
         if not os.path.exists(scan_path):
@@ -1027,9 +1027,9 @@ class LabelScanFrame(tk.Frame):
         selected_files = []
         if check_path:
             if not os.path.exists(check_path):
-                messagebox.showerror("错误", "检测CSV文件不存在！")
+                messagebox.showerror("错误", "绝缘CSV文件不存在！")
                 return
-            selected_files.append(("检测", check_path, "check"))
+            selected_files.append(("绝缘", check_path, "check"))
         if portrait_path:
             if not os.path.exists(portrait_path):
                 messagebox.showerror("错误", "画像CSV文件不存在！")
@@ -1070,7 +1070,7 @@ class LabelScanFrame(tk.Frame):
                     for row in reader:
                         if row:
                             if file_type == "check":
-                                # 检测文件：第5-8列为序列号
+                                # 绝缘文件：第5-8列为序列号
                                 for col_idx in [4, 5, 6, 7]:
                                     if col_idx < len(row) and row[col_idx].strip():
                                         serials.add(row[col_idx].strip())
@@ -1109,6 +1109,10 @@ class LabelScanFrame(tk.Frame):
                 writer.writerow([f"扫描文件: {scan_path}"])
                 writer.writerow([f"参与比对的文件: {', '.join([name for name, *_ in selected_files])}"])
                 writer.writerow([])
+                # 写入各比对文件的路径
+                for file_name, file_path, _ in selected_files:
+                    writer.writerow([f"{file_name}文件: {file_path}"])
+                writer.writerow([])
                 writer.writerow([f"扫描入库数据共{len(scan_serials)}条"])
                 
                 # 写入各文件的比对结果
@@ -1135,7 +1139,7 @@ class LabelScanFrame(tk.Frame):
                     for s in sorted(all_missing):
                         # 标记该序列号在哪些文件中未找到
                         not_in = [name for name, missing_serials in missing_by_file.items() if s in missing_serials]
-                        writer.writerow([s, f"未在{', '.join(not_in)}中找到"])
+                        writer.writerow([s, f"未在{', '.join(not_in)}合格数据中找到"])
                     writer.writerow(["本次比对结果：不合格"])
                 
                 # 添加非"正常入库"状态的序列号说明
