@@ -3,6 +3,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QGridLayout, QVBoxLayout, QWidget
 
 from core import expiration
+from . import VERSION
 from .theme import PRIMARY, SUCCESS, WARNING
 from .widgets import Tile, ask_text, button, footer, label, show_message
 
@@ -20,7 +21,7 @@ class MenuPage(QWidget):
         top.setSpacing(10)
         self.expiry_label = label()
         self.expiry_label.mousePressEvent = lambda event: self.renew()
-        for widget in (label("端子标签集成管理系统", "heroTitle"), label("PySide6 重构版（开发中）"), self.expiry_label):
+        for widget in (label("端子标签集成管理系统", "heroTitle"), label(VERSION), self.expiry_label):
             widget.setAlignment(Qt.AlignCenter)
             top.addWidget(widget)
 

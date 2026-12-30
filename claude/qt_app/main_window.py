@@ -6,6 +6,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
 
 from core import config, passwords
+from . import VERSION
 from .menu_page import MenuPage
 from .print_page import PrintPage
 from .scan_page import ScanPage
@@ -18,7 +19,7 @@ from .widgets import confirm, require_password, show_message
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("标签集成管理系统 PySide6 重构版（开发中）")
+        self.setWindowTitle(f"标签集成管理系统 {VERSION}")
         self.setStyleSheet(STYLE)
         self.config = config.load_config()
         self.quitting = False
