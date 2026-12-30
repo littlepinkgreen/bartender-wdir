@@ -1,0 +1,55 @@
+"""配色与样式表。"""
+PRIMARY, SUCCESS, WARNING, DANGER = "#2563EB", "#16A34A", "#D97706", "#DC2626"
+TEXT, MUTED = "#1E293B", "#64748B"
+ICON_FONT = "Segoe MDL2 Assets"
+
+STYLE = """
+* { font-family: "Microsoft YaHei UI"; font-size: 14px; color: #1E293B; }
+QMainWindow, QWidget#page { background: #F1F5F9; }
+QLabel { background: transparent; }
+QDialog { background: white; }
+QWidget#header { background: #0F172A; }
+QWidget#header QLabel { color: white; font-size: 20px; font-weight: bold; }
+QWidget#hero { background: #0F172A; }
+QWidget#hero QLabel { color: #94A3B8; font-size: 15px; }
+QWidget#hero QLabel#heroTitle { color: white; font-size: 34px; font-weight: bold; }
+QLabel#footer { color: #94A3B8; font-size: 11px; }
+QLabel#muted { color: #64748B; }
+QLabel#sectionTitle { font-size: 15px; font-weight: bold; }
+QFrame#card { background: white; border: 1px solid #E2E8F0; border-radius: 14px; }
+
+QPushButton { border: none; border-radius: 8px; padding: 9px 20px; font-weight: bold; color: white; background: #2563EB; }
+QPushButton:hover { background: #1D4ED8; }
+QPushButton[kind="danger"] { background: #DC2626; }
+QPushButton[kind="danger"]:hover { background: #B91C1C; }
+QPushButton[kind="success"] { background: #16A34A; }
+QPushButton[kind="success"]:hover { background: #15803D; }
+QPushButton[kind="warning"] { background: #D97706; }
+QPushButton[kind="warning"]:hover { background: #B45309; }
+QPushButton[kind="neutral"] { background: #E2E8F0; color: #1E293B; }
+QPushButton[kind="neutral"]:hover { background: #CBD5E1; }
+QPushButton:disabled { background: #E2E8F0; color: #94A3B8; }
+
+QLineEdit { background: white; border: 1px solid #CBD5E1; border-radius: 8px; padding: 8px 10px;
+            selection-background-color: #2563EB; }
+QLineEdit:focus { border-color: #2563EB; }
+QLineEdit:disabled { background: #F1F5F9; color: #64748B; }
+QLineEdit#scanEntry { font-family: Consolas; font-size: 24px; padding: 11px 12px; border-width: 2px; }
+QLineEdit#scanEntry[locked="true"] { background: #FFEBEE; border-color: #DC2626; }
+
+QLabel#banner { color: white; font-size: 22px; font-weight: bold; border-radius: 12px; }
+QLabel#banner[level="success"] { background: #16A34A; }
+QLabel#banner[level="warning"] { background: #D97706; }
+QLabel#banner[level="danger"] { background: #DC2626; }
+QLabel#boxCount { color: #2563EB; font-size: 72px; font-weight: bold; }
+QLabel#todayCount { color: #16A34A; font-size: 72px; font-weight: bold; }
+QListWidget { border: none; background: transparent; font-family: Consolas; font-size: 15px; outline: none; }
+QListWidget::item { padding: 3px 0; font-family: Consolas; }
+QListWidget::item:selected { background: #DBEAFE; color: #1E293B; }
+
+QFrame#tile { background: white; border: 1px solid #E2E8F0; border-radius: 16px; }
+QFrame#tile:hover { border-color: #2563EB; }
+QFrame#tile:disabled { background: #F8FAFC; border-color: #E2E8F0; }
+QFrame#tile QLabel#tileTitle { font-size: 20px; font-weight: bold; }
+QFrame#tile QLabel:disabled { color: #94A3B8; }
+"""
