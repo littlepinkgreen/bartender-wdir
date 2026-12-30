@@ -4,10 +4,12 @@ import time
 import winsound
 
 from PySide6.QtCore import Qt, QThread
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QListWidget, QSizePolicy
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QListWidget, QSizePolicy, QVBoxLayout, QWidget
 
 from core import passwords, scanning
-from .widgets import Card, Page, ask_text, button, confirm, label, require_password, set_style, show_message
+from .compare_tab import CompareTab
+from .export_tab import ExportTab
+from .widgets import Card, Page, TabView, ask_text, button, confirm, label, require_password, set_style, show_message
 
 
 class Alarm(QThread):
@@ -51,7 +53,19 @@ class ScanPage(Page):
         self.alarm = Alarm(self)
         self.alarm.finished.connect(self.unlock)
 
-        self.content.addWidget(label("精确长度扫描(38位)", "sectionTitle"))
+        scan_tab = QWidget()
+        self.build_scan_tab(scan_tab)
+        self.export, self.compare = ExportTab(self), CompareTab()
+        self.tabs = TabView([("扫描入库", scan_tab), ("记录导出", self.export), ("记录比对", self.compare)])
+        self.tabs.changed.connect(self.focus_current_tab)
+        self.content.addWidget(self.tabs, 1)
+        self.connect_database()
+
+    def build_scan_tab(self, tab):
+        content = QVBoxLayout(tab)
+        content.setContentsMargins(0, 0, 0, 0)
+        content.setSpacing(12)
+        content.addWidget(label("精确长度扫描(38位)", "sectionTitle"))
         self.entry = QLineEdit(objectName="scanEntry")
         self.entry.returnPressed.connect(self.process_scan)  # 扫码枪在末尾发送回车
         reset = button("复位", self.reset_entry, "neutral")
@@ -60,14 +74,14 @@ class ScanPage(Page):
         row.setSpacing(12)
         row.addWidget(self.entry, 1)
         row.addWidget(reset)
-        self.content.addLayout(row)
+        content.addLayout(row)
         self.banner = Banner()
         self.banner.show_status("● 等待初始化", "warning")
-        self.content.addWidget(self.banner)
+        content.addWidget(self.banner)
 
         cards = QHBoxLayout()
         cards.setSpacing(14)
-        self.content.addLayout(cards, 1)
+        content.addLayout(cards, 1)
 
         history = Card("最近成功记录")
         self.history = QListWidget()
@@ -100,15 +114,18 @@ class ScanPage(Page):
         today.body.addWidget(self.today_label, 1, Qt.AlignCenter)
         cards.addWidget(today, 4)
 
-        self.connect_database()
-
     @property
     def db_dir(self):
         return self.window_.config.get("db_dir")
 
     def showEvent(self, event):
         super().showEvent(event)
-        self.entry.setFocus()
+        if not event.spontaneous():  # 从主菜单进入时回到扫描标签页；窗口最小化后还原则保持原标签页
+            self.tabs.select(0)
+
+    def focus_current_tab(self, index):
+        """扫描页聚焦扫描框；其他页移走光标，避免扫码枪内容误写入输入框"""
+        (self.entry if index == 0 else self.tabs).setFocus()
 
     def connect_database(self):
         if not self.db_dir:

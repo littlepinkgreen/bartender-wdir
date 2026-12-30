@@ -28,6 +28,14 @@ QPushButton[kind="warning"] { background: #D97706; }
 QPushButton[kind="warning"]:hover { background: #B45309; }
 QPushButton[kind="neutral"] { background: #E2E8F0; color: #1E293B; }
 QPushButton[kind="neutral"]:hover { background: #CBD5E1; }
+QPushButton[kind="field"] { background: white; color: #1E293B; border: 1px solid #CBD5E1; font-weight: normal; padding: 8px 14px; }
+QPushButton[kind="field"]:hover { border-color: #2563EB; }
+QPushButton[kind="step"] { background: #E2E8F0; color: #1E293B; font-size: 16px; padding: 7px 0; min-width: 36px; }
+QPushButton[kind="step"]:hover { background: #CBD5E1; }
+QFrame#tabBar { background: #E2E8F0; border-radius: 10px; }
+QPushButton[kind="tab"] { background: transparent; color: #1E293B; font-size: 15px; padding: 7px 18px; }
+QPushButton[kind="tab"]:hover { background: #CBD5E1; }
+QPushButton[kind="tab"]:checked { background: #2563EB; color: white; }
 QPushButton:disabled { background: #E2E8F0; color: #94A3B8; }
 
 QLineEdit { background: white; border: 1px solid #CBD5E1; border-radius: 8px; padding: 8px 10px;
@@ -46,6 +54,14 @@ QLabel#todayCount { color: #16A34A; font-size: 72px; font-weight: bold; }
 QListWidget { border: none; background: transparent; font-family: Consolas; font-size: 15px; outline: none; }
 QListWidget::item { padding: 3px 0; font-family: Consolas; }
 QListWidget::item:selected { background: #DBEAFE; color: #1E293B; }
+
+QMenu { background: white; border: 1px solid #CBD5E1; padding: 6px; }
+QCalendarWidget QWidget#qt_calendar_navigationbar { background: white; }
+QCalendarWidget QToolButton { background: white; color: #1E293B; border: none; border-radius: 6px; padding: 6px 10px; font-weight: bold; }
+QCalendarWidget QToolButton:hover { background: #E2E8F0; }
+QCalendarWidget QToolButton::menu-indicator { image: none; }
+QCalendarWidget QAbstractItemView { background: white; border: none; outline: none; selection-background-color: #2563EB; selection-color: white; }
+QCalendarWidget QAbstractItemView::item:selected { background: #2563EB; color: white; border-radius: 6px; }
 
 QFrame#tile { background: white; border: 1px solid #E2E8F0; border-radius: 16px; }
 QFrame#tile:hover { border-color: #2563EB; }

@@ -28,7 +28,7 @@ class MenuPage(QWidget):
         grid.setSpacing(24)
         grid.setContentsMargins(100, 0, 100, 0)
         self.print_tile = Tile("\uE749", "标签批量打印", "重构中，请使用 v5.0", PRIMARY)
-        self.scan_tile = Tile("\uED14", "标签扫描入库", "扫描、装箱计数与重复拦截", SUCCESS)
+        self.scan_tile = Tile("\uED14", "标签扫描入库", "扫描、导出与记录比对", SUCCESS)
         self.search_tile = Tile("\uE721", "数据库检索", "重构中，请使用 v5.0", WARNING)
         self.settings_tile = Tile("\uE713", "基本设置", "重构中，请使用 v5.0", "#475569")
         for i, tile in enumerate((self.print_tile, self.scan_tile, self.search_tile, self.settings_tile)):

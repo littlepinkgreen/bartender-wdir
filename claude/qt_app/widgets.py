@@ -1,10 +1,11 @@
 """通用控件与对话框。"""
 import winsound
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtCore import QDate, QPoint, Qt, Signal
+from PySide6.QtWidgets import (QButtonGroup, QCalendarWidget, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
+                               QSizePolicy, QStackedWidget, QVBoxLayout, QWidget, QWidgetAction)
 
-from .theme import DANGER, ICON_FONT, PRIMARY, WARNING
+from .theme import DANGER, ICON_FONT, PRIMARY, SUCCESS, WARNING
 
 
 def label(text="", name=None):
@@ -109,6 +110,90 @@ class Tile(QFrame):
             self.clicked.emit()
 
 
+class TabView(QWidget):
+    """分段式标签页"""
+    changed = Signal(int)
+
+    def __init__(self, tabs):
+        super().__init__()
+        bar = QFrame(objectName="tabBar")
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(4, 4, 4, 4)
+        row.setSpacing(4)
+        self.stack = QStackedWidget()
+        self.group = QButtonGroup(self)
+        self.buttons = []
+        for i, (title, widget) in enumerate(tabs):
+            tab = button(title, lambda i=i: self.select(i), "tab")
+            tab.setCheckable(True)
+            self.group.addButton(tab)
+            self.buttons.append(tab)
+            row.addWidget(tab)
+            self.stack.addWidget(widget)
+        self.buttons[0].setChecked(True)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+        layout.addWidget(bar, 0, Qt.AlignLeft)
+        layout.addWidget(self.stack, 1)
+
+    def select(self, index):
+        self.buttons[index].setChecked(True)
+        self.stack.setCurrentIndex(index)
+        self.changed.emit(index)
+
+
+class DatePicker(QPushButton):
+    """日期选择：点击后弹出日历"""
+    def __init__(self):
+        super().__init__()
+        self.setProperty("kind", "field")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.calendar = QCalendarWidget()
+        self.calendar.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+        self.calendar.setMinimumSize(340, 270)
+        self.menu_ = QMenu(self)
+        action = QWidgetAction(self.menu_)
+        action.setDefaultWidget(self.calendar)
+        self.menu_.addAction(action)
+        self.calendar.clicked.connect(self.choose)
+        self.clicked.connect(lambda: self.menu_.popup(self.mapToGlobal(QPoint(0, self.height() + 4))))
+        self.choose(QDate.currentDate())
+
+    def choose(self, date):
+        self.calendar.setSelectedDate(date)
+        self.setText(self.text_value() + "  ▾")
+        self.menu_.close()
+
+    def text_value(self):
+        return self.calendar.selectedDate().toString("yyyy-MM-dd")
+
+
+class Stepper(QWidget):
+    """数量输入：可直接键入，也可用 -/+ 调整"""
+    def __init__(self, value, low=0, high=99):
+        super().__init__()
+        self.low, self.high = low, high
+        self.entry = QLineEdit(value)
+        self.entry.setFixedWidth(56)
+        self.entry.setAlignment(Qt.AlignCenter)
+        self.minus = button("−", lambda: self.step(-1), "step")
+        self.plus = button("+", lambda: self.step(1), "step")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
+        for widget in (self.minus, self.entry, self.plus):
+            row.addWidget(widget)
+
+    def step(self, delta):
+        try:
+            value = int(self.entry.text()) + delta
+        except ValueError:
+            value = self.low
+        self.entry.setText(str(min(max(value, self.low), self.high)))
+
+
 # ---------------------------- 对话框 ----------------------------
 
 class MessageDialog(QDialog):
@@ -170,6 +255,28 @@ def dialog_buttons(dialog, confirm, cancel=None, kind="primary"):
     yes.setDefault(True)  # 回车确认，Esc取消
     row.addWidget(yes)
     return row
+
+
+class ResultDialog(QDialog):
+    def __init__(self, parent, title, text, passed, button_text):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.message = text
+        color = SUCCESS if passed else DANGER
+        verdict = label(text)
+        verdict.setStyleSheet(f"color: {color}; font-size: 28px; font-weight: bold;")
+        go_on = button(button_text, self.accept)
+        go_on.setMinimumSize(160, 42)
+        go_on.setDefault(True)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(150, 32, 150, 28)
+        layout.setSpacing(18)
+        for widget in (icon_label("\uE73E" if passed else "\uE711", "white", 44, 96, color), verdict, go_on):
+            layout.addWidget(widget, 0, Qt.AlignCenter)
+
+
+def show_result(parent, title, text, passed, button_text):
+    ResultDialog(parent, title, text, passed, button_text).exec()
 
 
 def show_message(parent, kind, title, message):
