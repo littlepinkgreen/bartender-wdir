@@ -7,7 +7,10 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
 
 from core import config, passwords
 from .menu_page import MenuPage
+from .print_page import PrintPage
 from .scan_page import ScanPage
+from .search_page import SearchPage
+from .settings_page import SettingsPage
 from .theme import STYLE
 from .widgets import confirm, require_password, show_message
 
@@ -22,9 +25,10 @@ class MainWindow(QMainWindow):
         self.pages = QStackedWidget()
         self.setCentralWidget(self.pages)
         self.menu = MenuPage(self)
-        self.scan = ScanPage(self)
-        self.pages.addWidget(self.menu)
-        self.pages.addWidget(self.scan)
+        self.printing, self.scan = PrintPage(self), ScanPage(self)
+        self.search, self.settings = SearchPage(self), SettingsPage(self)
+        for page in (self.menu, self.printing, self.scan, self.search, self.settings):
+            self.pages.addWidget(page)
         area = self.screen().availableGeometry()
         self.resize(min(1280, area.width() - 20), min(860, area.height() - 40))
         self.move(area.center() - self.rect().center())
@@ -35,19 +39,37 @@ class MainWindow(QMainWindow):
     def show_menu(self):
         self.pages.setCurrentWidget(self.menu)
 
-    def open_scan(self):
+    def open_configured(self, page):
+        """打开需要完整设置的页面；设置不全时转到设置页面"""
         if config.is_config_valid(self.config):
-            self.pages.setCurrentWidget(self.scan)
-        else:
-            show_message(self, "warning", "配置不全", "请先完成路径设置！\n（设置页面尚在重构中，请先在 v5.0 中保存设置）")
+            self.pages.setCurrentWidget(page)
+            return True
+        show_message(self, "warning", "配置不全", "请先完成路径设置！")
+        self.open_settings()
+        return False
+
+    def open_print(self):
+        if self.open_configured(self.printing):
+            require_password(self, "权限", "请输入打印权限密码：", passwords.PRINT)
+
+    def open_scan(self):
+        self.open_configured(self.scan)
+
+    def open_search(self):
+        self.pages.setCurrentWidget(self.search)
+
+    def open_settings(self):
+        self.pages.setCurrentWidget(self.settings)
 
     def quit(self):
         self.quitting = True
         self.close()
 
     def closeEvent(self, event):
-        if self.scan.busy or not (self.quitting or confirm(self, "确认关闭", "确定要关闭系统吗？")):
+        if self.scan.busy or self.printing.busy or not (self.quitting or confirm(self, "确认关闭", "确定要关闭系统吗？")):
             event.ignore()
+        else:
+            self.settings.loader.wait()  # 等待打印机列表读取结束再退出
 
 
 def app_icon():

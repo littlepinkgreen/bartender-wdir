@@ -1,2 +1,4 @@
 customtkinter==6.0.0
 PySide6-Essentials==6.12.1
+PyAutoGUI==0.9.54
+PyGetWindow==0.0.9

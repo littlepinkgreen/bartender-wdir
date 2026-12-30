@@ -27,16 +27,17 @@ class MenuPage(QWidget):
         grid = QGridLayout()
         grid.setSpacing(24)
         grid.setContentsMargins(100, 0, 100, 0)
-        self.print_tile = Tile("\uE749", "标签批量打印", "重构中，请使用 v5.0", PRIMARY)
+        self.print_tile = Tile("\uE749", "标签批量打印", "生成序列号并打印标签", PRIMARY)
         self.scan_tile = Tile("\uED14", "标签扫描入库", "扫描、导出与记录比对", SUCCESS)
-        self.search_tile = Tile("\uE721", "数据库检索", "重构中，请使用 v5.0", WARNING)
-        self.settings_tile = Tile("\uE713", "基本设置", "重构中，请使用 v5.0", "#475569")
+        self.search_tile = Tile("\uE721", "数据库检索", "查询序列号与修改备注", WARNING)
+        self.settings_tile = Tile("\uE713", "基本设置", "路径与打印机配置", "#475569")
         for i, tile in enumerate((self.print_tile, self.scan_tile, self.search_tile, self.settings_tile)):
             grid.addWidget(tile, i // 2, i % 2)
             grid.setColumnStretch(i % 2, 1)
-        for tile in (self.print_tile, self.search_tile, self.settings_tile):
-            tile.setEnabled(False)
+        self.print_tile.clicked.connect(window.open_print)
         self.scan_tile.clicked.connect(window.open_scan)
+        self.search_tile.clicked.connect(window.open_search)
+        self.settings_tile.clicked.connect(window.open_settings)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 6)
@@ -54,7 +55,8 @@ class MenuPage(QWidget):
     def refresh(self):
         days = expiration.get_days_until_expiration()
         self.expired = days <= 0
-        self.scan_tile.setEnabled(not self.expired)
+        for tile in (self.print_tile, self.scan_tile, self.settings_tile):  # 到期后仍可检索
+            tile.setEnabled(not self.expired)
         if self.expired:
             self.expiry_label.setText("已到达使用期限，请出品方输入续期密码")
         else:

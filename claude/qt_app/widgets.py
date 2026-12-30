@@ -2,10 +2,11 @@
 import winsound
 
 from PySide6.QtCore import QDate, QPoint, Qt, Signal
-from PySide6.QtWidgets import (QButtonGroup, QCalendarWidget, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
+from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import (QButtonGroup, QCalendarWidget, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
                                QSizePolicy, QStackedWidget, QVBoxLayout, QWidget, QWidgetAction)
 
-from .theme import DANGER, ICON_FONT, PRIMARY, SUCCESS, WARNING
+from .theme import DANGER, ICON_FONT, MUTED, PRIMARY, SUCCESS, WARNING
 
 
 def label(text="", name=None):
@@ -74,6 +75,11 @@ class Page(QWidget):
         layout.addLayout(self.content, 1)
         layout.addWidget(footer())
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not event.spontaneous():
+            self.setFocus()  # 打开页面时不选中任何输入框，避免扫码枪内容误写入
+
 
 def footer():
     widget = label("出品方：上海锎文电子科技有限公司", "footer")
@@ -141,6 +147,26 @@ class TabView(QWidget):
         self.buttons[index].setChecked(True)
         self.stack.setCurrentIndex(index)
         self.changed.emit(index)
+
+
+class ComboBox(QComboBox):
+    """只读下拉框；滚动页面时鼠标经过不会误改数值"""
+    def __init__(self, values=(), current=None):
+        super().__init__()
+        self.setMaxVisibleItems(12)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.addItems(list(values))
+        if current is not None:
+            self.setCurrentText(current)
+
+    def wheelEvent(self, event):
+        event.ignore()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setPen(MUTED)
+        painter.drawText(self.rect().adjusted(0, 0, -12, 0), Qt.AlignRight | Qt.AlignVCenter, "▾")
 
 
 class DatePicker(QPushButton):

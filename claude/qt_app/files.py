@@ -1,7 +1,15 @@
-"""CSV文件选择对话框（使用Windows标准对话框）。取消时返回空值。"""
+"""文件选择对话框（使用Windows标准对话框）。取消时返回空值。"""
 from PySide6.QtWidgets import QFileDialog
 
 CSV_FILTER = "CSV Files (*.csv)"
+
+
+def open_folder(parent):
+    return QFileDialog.getExistingDirectory(parent, "选择目录")
+
+
+def open_any(parent):
+    return QFileDialog.getOpenFileName(parent, "选择文件")[0]
 
 
 def open_csv(parent, title="选择CSV文件"):

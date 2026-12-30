@@ -142,7 +142,7 @@ class ScanPageTest(QtCase):
         self.answer(None)
         self.click(self.window.menu.scan_tile)
         self.assertEqual(self.seen[0][0], "配置不全")
-        self.assertIs(self.window.pages.currentWidget(), self.window.menu)
+        self.assertIs(self.window.pages.currentWidget(), self.window.settings)
 
     def test_close_confirmation(self):
         self.answer(Qt.Key_Escape)
