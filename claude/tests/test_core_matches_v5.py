@@ -176,14 +176,22 @@ class LabelTests(Base):
                 self.assertEqual(page.task_serials, serials)
                 if self.rng.random() < .7:
                     calls, printed = {"old": [], "new": []}, {}
-                    window = types.SimpleNamespace(isActive=False, activate=None)
+                    window = types.SimpleNamespace(isActive=False, activate=None, _hWnd=1, title="Bartender Designer - t.btw")
+
+                    def start_new():
+                        # 等待方式已有意改变（见test_bartender.py），此处只比较启动命令和按键
+                        labels.record_printed(serials, cfg)
+                        bartender.launch(cfg)
+                        bartender.send_print(window)
                     for key, module, run in (("old", v5, page.do_button_print),
-                                             ("new", bartender, lambda: (labels.record_printed(serials, cfg), bartender.start_printing(cfg)))):
+                                             ("new", bartender, start_new)):
                         log = calls[key]
-                        window.activate = lambda log=log: log.append("activate")
+                        window.activate = lambda: None
                         with mock.patch.object(module.subprocess, "Popen", lambda *a, **k: log.append((a, k))), \
-                                mock.patch.object(module.time, "sleep", log.append), \
-                                mock.patch.object(module.gw, "getWindowsWithTitle", lambda t: log.append(t) or [window]), \
+                                mock.patch.object(module.time, "sleep", lambda s: None), \
+                                mock.patch.object(module.gw, "getWindowsWithTitle", lambda t: [window]), \
+                                mock.patch.object(bartender, "check_files", lambda c: None), \
+                                mock.patch.object(bartender, "has_focus", lambda w: True), \
                                 mock.patch.object(module.pyautogui, "press", log.append), \
                                 mock.patch.object(module.pyautogui, "hotkey", lambda *k: log.append(k)):
                             printed[key] = outcome(run)[0]

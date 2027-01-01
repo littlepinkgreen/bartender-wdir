@@ -5,6 +5,7 @@ import os
 import sys
 import time
 import unittest
+from datetime import datetime
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -52,8 +53,7 @@ class PagesTest(QtCase):
         self.assertEqual([t for t, _ in self.seen], ["权限", "错误", "权限"])
         self.seen.clear()
         page = self.window.printing
-        page.year.setCurrentText("2027")
-        page.month.setCurrentText("02")
+        page.month.choose(2027, 2)
         return page
 
     def fill(self, entry, text):
@@ -66,13 +66,32 @@ class PagesTest(QtCase):
         self.click(page.check_button)
         return self.seen[0]
 
-    def start(self, page, *answers, effect=None):
+    def start(self, page, *answers, failures=(), button=None):
+        """点击打印；failures为各次等待依次发生的错误，None表示成功"""
         self.seen.clear()
         steps = self.answer(*answers)
-        with mock.patch.object(bartender, "start_printing", mock.Mock(side_effect=effect)) as started:
-            self.click(page.print_button)
-            self.wait(lambda: not steps and not app.activeModalWidget() and page.isEnabled())
-        return started
+        outcomes = list(failures) or [None]
+        self.calls = calls = []
+
+        def wait_ready(config, existing, progress, stopped):
+            calls.append("wait")
+            progress(3)
+            error = outcomes.pop(0)
+            if error:
+                raise error
+            return "window"
+        with mock.patch.object(bartender, "launch", lambda c: calls.append("launch") or set()), \
+                mock.patch.object(bartender, "open_windows", lambda: self.windows), \
+                mock.patch.object(bartender, "wait_ready", wait_ready), \
+                mock.patch.object(bartender, "send_print", lambda w, s: calls.append("send")):
+            self.click(button or page.print_button)
+            self.wait(lambda: not steps and not app.activeModalWidget() and not page.busy and page.area.isEnabled())
+        return calls
+
+    windows = {}
+
+    def printed(self):
+        return [r[0] for r in self.query(print_db_path(self.dir), "SELECT serial FROM printed_serials")]
 
     def test_preview_follows_every_field(self):
         page = self.open_print()
@@ -112,7 +131,7 @@ class PagesTest(QtCase):
                                              "AMOUNT": "3", "PRINTER": "p"}])
         for change in (lambda: self.fill(page.l, "z"), lambda: self.fill(page.h_amount, "3"),
                        lambda: self.click(page.options["E"].buttons["1"]), lambda: self.click(page.options["E"].buttons["0"]),
-                       lambda: page.month.setCurrentText("03"), lambda: page.month.setCurrentText("02"),
+                       lambda: page.month.choose(2027, 3), lambda: page.month.choose(2027, 2),
                        lambda: page.export_start.choose(QDate(2026, 12, 1))):
             page.l.setText("q")  # 任何修改都要求重新检测
             page.l.setText("")
@@ -122,12 +141,11 @@ class PagesTest(QtCase):
             self.assertFalse(page.print_button.isEnabled())
         self.prepare(page)
 
-        started = self.start(page, None)
-        self.assertEqual(started.call_args[0][0], self.window.config)
+        self.assertEqual(self.start(page, None), ["launch", "wait", "send"])
+        self.assertEqual(page.starter.config, self.window.config)
         self.assertEqual(self.seen, [("注意", "请在打印完毕后关闭Bartender标签软件！")])
         self.assertEqual((page.check_button.isEnabled(), page.print_button.isEnabled()), (True, False))
-        printed = [r[0] for r in self.query(print_db_path(self.dir), "SELECT serial FROM printed_serials")]
-        self.assertEqual(printed, [f"YB520270202120{i:06d}C0301A1K          " for i in (1, 2, 3)])
+        self.assertEqual(self.printed(), [f"YB520270202120{i:06d}C0301A1K          " for i in (1, 2, 3)])
 
         self.assertEqual(self.prepare(page), ("序列重复", "与打印记录库存在重复！\n最大重复H序号为:3\n现将起始序号设为:4"))
         self.assertEqual((page.h_start.text(), page.h_end.text()), ("4", "0000006"))
@@ -152,24 +170,82 @@ class PagesTest(QtCase):
             self.assertEqual([t for t, _ in self.seen], ["点检", "注意"])
             self.assertEqual(startfile.mock_calls, opened)
             self.fill(page.h_start, "10")
-        self.fill(page.h_start, "20")
-        self.prepare(page)
-        self.start(page, None, effect=IndexError("list index out of range"))
-        self.assertIn("未找到Bartender窗口", self.seen[0][1])
-        self.assertEqual((page.check_button.isEnabled(), page.print_button.isEnabled()), (True, False))
 
-    def test_locked_while_starting(self):
+    def test_wait_and_resend(self):
+        page = self.open_print()
+        self.fill(page.h_amount, "1")
+        late, lost = bartender.LaunchError("timeout", "超时"), bartender.LaunchError("focus", "焦点")
+        self.prepare(page)
+        # 超时后继续等待，成功后只登记一次
+        self.assertEqual(self.start(page, None, None, None, failures=[late, lost, None]),
+                         ["launch", "wait", "wait", "wait", "send"])
+        self.assertEqual([t for t, _ in self.seen], ["BarTender未就绪", "BarTender未就绪", "注意"])
+        self.assertEqual(len(self.printed()), 1)
+        self.assertIn("已发送", page.status.text())
+        self.shot("print_sent")
+        # 没有反应时重新发送：先确认，不重新登记；Bartender已关闭时重新启动
+        self.assertEqual(self.start(page, Qt.Key_Escape, button=page.resend_button), [])
+        self.windows = {1: "window"}
+        self.assertEqual(self.start(page, None, None, button=page.resend_button), ["wait", "send"])
+        self.windows = {}
+        self.assertEqual(self.start(page, None, None, button=page.resend_button), ["launch", "wait", "send"])
+        self.assertEqual(self.seen[0][0], "重新发送")
+        self.assertEqual(len(self.printed()), 1)
+        # 选择停止后仍可重新发送；生成新任务后不能再重发旧任务
+        self.assertEqual(self.start(page, None, Qt.Key_Escape, button=page.resend_button, failures=[late]), ["launch", "wait"])
+        self.assertIn("未发送", page.status.text())
+        self.assertTrue(page.resend_button.isVisible() and page.check_button.isEnabled())
+        self.prepare(page)  # 重复：仍保留
+        self.assertTrue(page.status_bar.isVisible())
+        self.prepare(page)
+        self.assertFalse(page.status_bar.isVisible())
+        self.start(page, None, failures=[RuntimeError("其他错误")])
+        self.assertIn("其他错误", self.seen[0][1])
+
+    def test_locked_while_waiting(self):
         page = self.open_print()
         self.fill(page.h_amount, "1")
         self.prepare(page)
-        steps = self.answer(None)
-        with mock.patch.object(bartender, "start_printing", lambda c: QTest.qSleep(400)):
+
+        def wait_ready(config, existing, progress, stopped):
+            progress(12)
+            while not stopped():
+                QTest.qSleep(20)
+            raise bartender.LaunchError("stopped", "已停止")
+        with mock.patch.object(bartender, "launch", lambda c: set()), mock.patch.object(bartender, "wait_ready", wait_ready):
             self.click(page.print_button)
+            self.wait(lambda: "12 秒" in page.status.text())
+            self.shot("print_waiting")
             self.assertTrue(page.busy)
-            self.assertFalse(page.check_button.isEnabled())
+            self.assertFalse(page.check_button.isEnabled() or page.area.isEnabled() or page.header.isEnabled())
             self.window.close()
             self.assertTrue(self.window.isVisible())
-            self.wait(lambda: not steps and page.isEnabled())
+            self.click(page.stop_button)
+            self.wait(lambda: not page.busy and page.area.isEnabled())
+        self.assertIn("未发送", page.status.text())
+
+    def test_month_picker(self):
+        page = self.open_print()
+        now = datetime.now()
+        self.click(page.month)
+        self.assertEqual((page.month.panel.year, page.month.panel.selected), (2027, (2027, 2)))
+        self.assertEqual([m for m, b in page.month.panel.months.items() if b.isChecked()], [2])
+        self.shot("month_panel", page.month.panel)
+        self.click(page.month.panel.forward)
+        self.assertEqual([m for m, b in page.month.panel.months.items() if b.isChecked()], [])
+        self.click(page.month.panel.months[11])
+        self.assertFalse(page.month.panel.isVisible())
+        self.assertEqual((page.fields.C, page.fields.D, page.month.text()), ("2028", "11", "2028年11月  ▾"))
+        self.assertIn("YB5202811", page.preview.text())
+        self.assertTrue(page.reminder.isVisible())
+        self.shot("print_reminder")
+        self.click(page.month)
+        self.click(page.month.panel.today)
+        self.assertEqual((page.fields.C, page.fields.D), (now.strftime("%Y"), now.strftime("%m")))
+        self.assertFalse(page.reminder.isVisible())
+        for year, blocked in ((2000, page.month.panel.back), (2099, page.month.panel.forward)):
+            page.month.panel.show_month(year, 1)
+            self.assertFalse(blocked.isEnabled())
 
     def test_print_problems(self):
         page = self.open_print()
@@ -323,7 +399,8 @@ class PagesTest(QtCase):
 
     def test_small_screen(self):
         page = self.open_print()
-        for current, controls in ((page, [page.check_button, page.print_button, page.preview]),
+        page.set_waiting(False)  # 显示状态栏时也应完整显示
+        for current, controls in ((page, [page.resend_button, page.check_button, page.print_button, page.preview]),
                                   (self.window.search, [self.window.search.save_button]),
                                   (self.window.settings, [self.window.settings.save_button])):
             self.window.pages.setCurrentWidget(current)

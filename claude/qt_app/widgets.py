@@ -1,9 +1,10 @@
 """通用控件与对话框。"""
 import winsound
+from datetime import datetime
 
 from PySide6.QtCore import QDate, QPoint, Qt, Signal
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import (QButtonGroup, QCalendarWidget, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
+from PySide6.QtWidgets import (QButtonGroup, QCalendarWidget, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
                                QSizePolicy, QStackedWidget, QVBoxLayout, QWidget, QWidgetAction)
 
 from .theme import DANGER, ICON_FONT, MUTED, PRIMARY, SUCCESS, WARNING
@@ -58,7 +59,7 @@ class Page(QWidget):
         super().__init__()
         self.setObjectName("page")
         self.setAttribute(Qt.WA_StyledBackground)
-        header = QWidget(objectName="header")
+        header = self.header = QWidget(objectName="header")
         header.setAttribute(Qt.WA_StyledBackground)
         row = QHBoxLayout(header)
         row.setContentsMargins(28, 12, 28, 12)
@@ -169,23 +170,144 @@ class ComboBox(QComboBox):
         painter.drawText(self.rect().adjusted(0, 0, -12, 0), Qt.AlignRight | Qt.AlignVCenter, "▾")
 
 
-class DatePicker(QPushButton):
-    """日期选择：点击后弹出日历"""
-    def __init__(self):
+class PopupField(QPushButton):
+    """点击后在下方弹出选择面板的字段"""
+    def __init__(self, panel):
         super().__init__()
+        panel.setObjectName("popupPanel")
+        panel.setAttribute(Qt.WA_StyledBackground)
         self.setProperty("kind", "field")
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.NoFocus)
-        self.calendar = QCalendarWidget()
-        self.calendar.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
-        self.calendar.setMinimumSize(340, 270)
         self.menu_ = QMenu(self)
         action = QWidgetAction(self.menu_)
-        action.setDefaultWidget(self.calendar)
+        action.setDefaultWidget(panel)
         self.menu_.addAction(action)
+        self.clicked.connect(self.open_panel)
+
+    def prepare_panel(self):
+        """每次弹出前恢复面板状态"""
+
+    def open_panel(self):
+        self.prepare_panel()
+        self.menu_.popup(self.mapToGlobal(QPoint(0, self.height() + 4)))
+
+
+class MonthPanel(QWidget):
+    """年月面板：箭头换年，点击月份即选定"""
+    picked = Signal(int, int)
+    YEARS = range(2000, 2100)
+
+    def __init__(self):
+        super().__init__()
+        self.selected = None
+        self.back = button("‹", lambda: self.show_year(self.year - 1), "nav")
+        self.title = label("", "sectionTitle")
+        self.title.setAlignment(Qt.AlignCenter)
+        self.forward = button("›", lambda: self.show_year(self.year + 1), "nav")
+        row = QHBoxLayout()
+        row.addWidget(self.back)
+        row.addWidget(self.title, 1)
+        row.addWidget(self.forward)
+        grid = QGridLayout()
+        grid.setSpacing(6)
+        self.months = {}
+        for month in range(1, 13):
+            item = self.months[month] = button(f"{month}月", lambda month=month: self.picked.emit(self.year, month), "option")
+            item.setCheckable(True)
+            item.setMinimumSize(72, 42)
+            grid.addWidget(item, (month - 1) // 4, (month - 1) % 4)
+        self.today = button("本月", self.pick_today, "neutral")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(10)
+        layout.addLayout(row)
+        layout.addLayout(grid)
+        layout.addStretch()
+        layout.addWidget(self.today)
+
+    def pick_today(self):
+        now = datetime.now()
+        self.picked.emit(now.year, now.month)
+
+    def show_month(self, year, month):
+        self.selected = (year, month)
+        self.show_year(year)
+
+    def show_year(self, year):
+        self.year = year
+        self.title.setText(f"{year}年")
+        self.back.setEnabled(year - 1 in self.YEARS)
+        self.forward.setEnabled(year + 1 in self.YEARS)
+        for month, item in self.months.items():
+            item.setChecked((year, month) == self.selected)
+
+
+class MonthPicker(PopupField):
+    """年月选择"""
+    changed = Signal()
+
+    def __init__(self, year, month):
+        self.panel = MonthPanel()
+        super().__init__(self.panel)
+        self.panel.picked.connect(self.choose)
+        self.choose(year, month)
+
+    def prepare_panel(self):
+        self.panel.show_month(self.year, self.month)
+
+    def choose(self, year, month):
+        self.year, self.month = year, month
+        self.setText(f"{year}年{month:02d}月  ▾")
+        self.menu_.close()
+        self.changed.emit()
+
+
+class DatePicker(PopupField):
+    """日期选择：弹出日历；点击上方年月可直接跳到某月"""
+    def __init__(self):
+        self.calendar = QCalendarWidget()
+        self.calendar.setNavigationBarVisible(False)
+        self.calendar.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+        self.calendar.setMinimumSize(340, 250)
+        self.calendar.setDateRange(QDate(MonthPanel.YEARS[0], 1, 1), QDate(MonthPanel.YEARS[-1], 12, 31))
+        self.back = button("‹", self.calendar.showPreviousMonth, "nav")
+        self.title = button("", self.show_months, "nav")
+        self.forward = button("›", self.calendar.showNextMonth, "nav")
+        row = QHBoxLayout()
+        row.addWidget(self.back)
+        row.addWidget(self.title, 1)
+        row.addWidget(self.forward)
+        days = QWidget()
+        layout = QVBoxLayout(days)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addLayout(row)
+        layout.addWidget(self.calendar)
+        self.panel = MonthPanel()
+        self.stack = QStackedWidget()
+        self.stack.addWidget(days)
+        self.stack.addWidget(self.panel)
+        super().__init__(self.stack)
+        self.panel.picked.connect(self.show_days)
+        self.calendar.currentPageChanged.connect(self.show_title)
         self.calendar.clicked.connect(self.choose)
-        self.clicked.connect(lambda: self.menu_.popup(self.mapToGlobal(QPoint(0, self.height() + 4))))
         self.choose(QDate.currentDate())
+        self.show_title()
+
+    def prepare_panel(self):
+        date = self.calendar.selectedDate()
+        self.show_days(date.year(), date.month())
+
+    def show_title(self, *args):
+        self.title.setText(f"{self.calendar.yearShown()}年{self.calendar.monthShown():02d}月  ▾")
+
+    def show_months(self):
+        self.panel.show_month(self.calendar.yearShown(), self.calendar.monthShown())
+        self.stack.setCurrentIndex(1)
+
+    def show_days(self, year, month):
+        self.calendar.setCurrentPage(year, month)
+        self.stack.setCurrentIndex(0)
 
     def choose(self, date):
         self.calendar.setSelectedDate(date)

@@ -3,14 +3,14 @@ import os
 import sqlite3
 from datetime import datetime
 
-from PySide6.QtCore import Qt, QThread
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QScrollArea, QVBoxLayout,
                                QWidget)
 
 from core import labels, passwords
 from core.common import RuleError, print_db_path
 from . import files
-from .widgets import Card, ComboBox, DatePicker, Page, button, confirm, label, require_password, show_message
+from .widgets import Card, DatePicker, MonthPicker, Page, button, confirm, label, require_password, show_message
 
 # 字段 -> (标题, [(文字, 值, 是否可选)])
 OPTIONS = {
@@ -48,20 +48,37 @@ class OptionGroup(QWidget):
 
 
 class BartenderStarter(QThread):
-    """在后台启动Bartender并等待其窗口出现，画面不会卡死"""
+    """在后台启动Bartender、等待就绪并发送打印命令，画面不会卡死"""
+    progress = Signal(int)
+
     def __init__(self, parent):
         super().__init__(parent)
-        self.config, self.error = {}, None
+        self.config, self.existing = {}, set()
+        self.reason = self.error = None
+
+    def begin(self, config, action):
+        """action: launch=启动，wait=继续等待，resend=重新发送（Bartender已关闭时重新启动）"""
+        self.config, self.action = dict(config), action
+        self.reason = self.error = None
+        self.start()
 
     def run(self):
-        self.error = None
         try:
             from core import bartender  # pyautogui会改动显示缩放设置，须在窗口创建之后导入
-            bartender.start_printing(self.config)
-        except IndexError:
-            self.error = "未找到Bartender窗口"
         except Exception as e:
-            self.error = str(e)
+            self.reason, self.error = "other", str(e)
+            return
+        try:
+            if self.action == "resend":
+                self.existing = set()
+            if self.action == "launch" or self.action == "resend" and not bartender.open_windows():
+                self.existing = bartender.launch(self.config)
+            stopped = self.isInterruptionRequested
+            bartender.send_print(bartender.wait_ready(self.config, self.existing, self.progress.emit, stopped), stopped)
+        except bartender.LaunchError as e:
+            self.reason, self.error = e.reason, str(e)
+        except Exception as e:
+            self.reason, self.error = "other", str(e)
 
 
 class PrintPage(Page):
@@ -70,6 +87,7 @@ class PrintPage(Page):
         self.window_ = window
         self.serials = []
         self.starter = BartenderStarter(self)
+        self.starter.progress.connect(lambda seconds: self.status.setText(f"正在等待 BarTender 就绪… {seconds} 秒（请勿操作键盘和鼠标）"))
         self.starter.finished.connect(self.after_start)
         now, default = datetime.now(), labels.LabelFields()
 
@@ -77,19 +95,21 @@ class PrintPage(Page):
         column = QVBoxLayout(body)
         column.setContentsMargins(0, 0, 8, 0)
         column.setSpacing(10)
-        area = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
+        area = self.area = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
         area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         area.setWidget(body)
         self.content.addWidget(area, 1)
 
-        self.year = ComboBox([str(y) for y in range(2000, 2100)], now.strftime("%Y"))
-        self.month = ComboBox([f"{m:02d}" for m in range(1, 13)], now.strftime("%m"))
+        self.month = MonthPicker(now.year, now.month)
         self.k, self.l = QLineEdit(), QLineEdit()
         self.h_start, self.h_amount = QLineEdit(default.H_START), QLineEdit(default.H_AMOUNT)
         self.h_end, self.model = QLineEdit(enabled=False), QLineEdit(enabled=False)
-        column.addWidget(self.field_card("基本信息", (
+        card = self.field_card("基本信息", (
             ("A-端子识别", QLineEdit(default.A, enabled=False), 90), ("B-外壳种类", QLineEdit(default.B, enabled=False), 90),
-            ("C-制造年份", self.year, 100), ("D-制造月份", self.month, 90), ("K-电力预留", self.k, 130), ("L-东邦预留", self.l, 130))))
+            ("C/D-制造年月", self.month, 160), ("K-电力预留", self.k, 130), ("L-东邦预留", self.l, 130)))
+        self.reminder = label(name="reminder")
+        card.body.addWidget(self.reminder)
+        column.addWidget(card)
 
         grid = QGridLayout()
         grid.setSpacing(10)
@@ -120,6 +140,18 @@ class PrintPage(Page):
         column.addWidget(card)
         column.addStretch()
 
+        self.status_bar = QFrame(objectName="statusBar")
+        row = QHBoxLayout(self.status_bar)
+        row.setContentsMargins(20, 8, 12, 8)
+        self.status = label()
+        self.stop_button = button("停止等待", self.starter.requestInterruption, "neutral")
+        self.resend_button = button("重新发送打印命令", self.resend, "warning")
+        row.addWidget(self.status, 1)
+        row.addWidget(self.stop_button)
+        row.addWidget(self.resend_button)
+        self.status_bar.hide()
+        self.content.addWidget(self.status_bar)
+
         bar = QFrame(objectName="previewBar")
         row = QHBoxLayout(bar)
         row.setContentsMargins(20, 10, 18, 10)
@@ -137,13 +169,26 @@ class PrintPage(Page):
             row.addWidget(widget)
         self.content.addWidget(bar)
 
-        for combo in (self.year, self.month):
-            combo.currentTextChanged.connect(self.on_change)
+        self.month.changed.connect(self.on_change)
         for entry in (self.k, self.l, self.h_start, self.h_amount):
             entry.textChanged.connect(self.on_change)
         for picker in (self.export_start, self.export_end):  # 与v5.0一致：修改导出日期后也需重新检测
             picker.calendar.selectionChanged.connect(self.on_change)
         self.on_change()
+        self.check_month()
+        timer = QTimer(self)  # 程序跨月未关闭时也能及时提醒
+        timer.timeout.connect(self.check_month)
+        timer.start(60000)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.check_month()
+
+    def check_month(self):
+        """所选年月不是当前月时提醒；不自动修改，以便有意打印其他月份"""
+        now = datetime.now()
+        self.reminder.setText(f"注意：所选年月不是当前月份（{now.year}年{now.month:02d}月）")
+        self.reminder.setVisible((self.month.year, self.month.month) != (now.year, now.month))
 
     @staticmethod
     def field_card(title, fields):
@@ -164,7 +209,7 @@ class PrintPage(Page):
     @property
     def fields(self):
         options = {key: group.value for key, group in self.options.items()}
-        return labels.LabelFields(C=self.year.currentText(), D=self.month.currentText(), H_START=self.h_start.text(),
+        return labels.LabelFields(C=str(self.month.year), D=f"{self.month.month:02d}", H_START=self.h_start.text(),
                                   H_AMOUNT=self.h_amount.text(), K=self.k.text(), L=self.l.text(), **options)
 
     @property
@@ -183,6 +228,7 @@ class PrintPage(Page):
         self.model.setText(fields.I)
         self.preview.setText(fields.serial(fields.H_START))
         self.print_button.setEnabled(False)
+        self.check_month()
 
     def prepare(self):
         if not self.has_database():
@@ -198,8 +244,10 @@ class PrintPage(Page):
         except ValueError:
             show_message(self, "error", "错误", "起始制造编号和连续打印数量必须为数字！")
         except Exception as e:
+            self.status_bar.hide()
             show_message(self, "error", "错误", f"生成任务失败：{e}")
         else:
+            self.status_bar.hide()  # 任务文件已更新，不能再重发上一次任务
             self.print_button.setEnabled(True)
             show_message(self, "info", "打印准备就绪", "校验通过！打印任务准备完毕，请开始打印！")
 
@@ -216,16 +264,40 @@ class PrintPage(Page):
             show_message(self, "error", "错误", f"登记打印记录失败，未启动打印：{e}")
             return
         self.print_button.setEnabled(False)
-        self.setEnabled(False)
-        self.starter.config = dict(self.window_.config)
-        self.starter.start()
+        self.start_bartender("launch")
+
+    def start_bartender(self, action):
+        self.set_waiting(True)
+        self.status.setText("正在启动 BarTender…")
+        self.starter.begin(self.window_.config, action)
+
+    def set_waiting(self, waiting):
+        """等待期间只能点击“停止等待”"""
+        for widget in (self.header, self.area, self.check_button):
+            widget.setEnabled(not waiting)
+        self.stop_button.setVisible(waiting)
+        self.resend_button.setVisible(not waiting)
+        self.status_bar.show()
+
+    def resend(self):
+        """重新发送打印命令；序列号不会重复登记"""
+        if confirm(self, "重新发送", "请先确认本次标签尚未打印，否则会打印出重复标签！\n\n确定要重新发送打印命令吗？"):
+            self.print_button.setEnabled(False)
+            self.start_bartender("resend")
 
     def after_start(self):
-        self.setEnabled(True)
-        if self.starter.error:
-            show_message(self, "error", "错误", f"自动打印未完成：{self.starter.error}\n"
-                         "本次序列号已登记为已打印。如Bartender已打开，可在其中手动打印。")
+        reason, error = self.starter.reason, self.starter.error
+        if reason in ("timeout", "focus") and confirm(
+                self, "BarTender未就绪", f"{error}。\n序列号已登记，继续等待不会重复登记。", "继续等待", "停止"):
+            self.start_bartender("wait")
             return
+        self.set_waiting(False)
+        if error:
+            self.status.setText("打印命令未发送，序列号已登记。可在 BarTender 中手动打印，或重新发送。")
+            if reason in ("missing", "other"):
+                show_message(self, "error", "错误", f"自动打印未完成：{error}")
+            return
+        self.status.setText("打印命令已发送。如果 BarTender 没有反应，可重新发送。")
         check_path = self.window_.config.get("check_path")
         if check_path and os.path.exists(check_path):
             if confirm(self, "点检", "已启动Bartender，是否打开点检文件？", "是", "否"):
